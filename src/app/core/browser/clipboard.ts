@@ -23,14 +23,14 @@ function copyBySelection(text: string): boolean {
 	area.style.fontSize = '16px';
 	document.body.appendChild(area);
 
+	const focused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 	const selection = document.getSelection();
 	const previous = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
 
 	try {
-		const range = document.createRange();
-		range.selectNodeContents(area);
-		selection?.removeAllRanges();
-		selection?.addRange(range);
+		// The text field must have the focus: copy takes what is selected in the focused element.
+		area.focus({ preventScroll: true });
+		area.select();
 		area.setSelectionRange(0, text.length);
 
 		return document.execCommand('copy');
@@ -38,6 +38,7 @@ function copyBySelection(text: string): boolean {
 		return false;
 	} finally {
 		area.remove();
+		focused?.focus({ preventScroll: true });
 		if (previous) {
 			selection?.removeAllRanges();
 			selection?.addRange(previous);

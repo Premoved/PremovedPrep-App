@@ -27,7 +27,7 @@
 				[attr.aria-selected]="activeTab() === tab.id"
 				[attr.aria-controls]="'notation-tabpanel-' + tab.id"
 				[attr.tabindex]="activeTab() === tab.id ? 0 : -1"
-				(click)="select(tab.id)"
+				(click)="select(tab.id, $event)"
 				(keydown)="onTabKeydown($event, $index)"
 			>
 				{{ tab.label }}

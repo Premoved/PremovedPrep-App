@@ -168,8 +168,13 @@ export class NotationPanelComponent implements AfterViewInit, OnDestroy {
 		}
 	}
 
-	select(id: NotationTab): void {
+	select(id: NotationTab, event?: MouseEvent): void {
 		this.tabOverride.set(id);
+		// Clicked with the mouse: the tab lets go of the focus, so the arrow keys move through the game
+		// again instead of switching tabs. From the keyboard (Enter or Space) it keeps the focus.
+		if (event && event.detail > 0 && event.currentTarget instanceof HTMLElement) {
+			event.currentTarget.blur();
+		}
 	}
 
 	// A click that lands on the panel's own background (not a row) would otherwise focus this

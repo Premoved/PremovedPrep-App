@@ -87,9 +87,14 @@ async function main() {
 		return true;
 	});
 
-	// Electron grants camera/mic/notifications/etc by default; the app needs none of them.
-	session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
-	session.defaultSession.setPermissionCheckHandler(() => false);
+	// Electron grants camera/mic/notifications/etc by default; the app needs none of them. The one exception
+	// is writing to the clipboard (Copy PGN, Copy FEN, the Recovery Code), and only for the app's own page.
+	session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) =>
+		callback(mayUse(permission, details?.requestingUrl)),
+	);
+	session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) =>
+		mayUse(permission, requestingOrigin),
+	);
 
 	startLocalResources();
 
@@ -240,6 +245,19 @@ function ask(window, question) {
 		ipcMain.on('premoved:answer', onAnswer);
 		window.webContents.send('premoved:ask', { id, question });
 	});
+}
+
+const PERMITTED = new Set(['clipboard-sanitized-write']);
+
+function mayUse(permission, from) {
+	if (!PERMITTED.has(permission) || running === null || typeof from !== 'string') {
+		return false;
+	}
+	try {
+		return new URL(from).origin === new URL(running.url).origin;
+	} catch {
+		return false;
+	}
 }
 
 // The only schemes handed to the system: a web address, and mailto, which the contact links and
