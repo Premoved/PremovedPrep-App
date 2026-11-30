@@ -20,6 +20,17 @@ export interface MoveInput {
 
 const DECIDED_RESULTS: ReadonlySet<string> = new Set(['1-0', '0-1', '1/2-1/2']);
 
+/** A deleted move or line, kept so Ctrl+Z can put it back where it was. */
+interface Deletion {
+	readonly node: PlyNode;
+	readonly index: number;
+	readonly current: MoveNode;
+	readonly rootSolutionFold: RootNode['solutionFold'];
+}
+
+// How many deletions Ctrl+Z can bring back, newest first.
+const UNDO_LIMIT = 50;
+
 export type ForwardStep =
 	{ kind: 'none' } | { kind: 'drawings' } | { kind: 'moved' } | { kind: 'branch'; variations: PlyNode[] };
 
@@ -41,6 +52,8 @@ export class MoveTreeStore {
 	private readonly _isStudy = signal(false);
 
 	private readonly _repertoire = signal<RepertoireTree | null>(null);
+
+	private deletions: Deletion[] = [];
 
 	readonly root = this._root.asReadonly();
 	readonly currentNode = this._currentNode.asReadonly();
@@ -102,6 +115,7 @@ export class MoveTreeStore {
 		}
 		this._root.set(root);
 		this._currentNode.set(root);
+		this.deletions = [];
 		this._headers.set(NO_GAME_HEADERS);
 		this._repertoire.set(null);
 		this._revision.update((value) => value + 1);
@@ -111,6 +125,7 @@ export class MoveTreeStore {
 	adopt(root: RootNode, headers: GameHeaders = NO_GAME_HEADERS, isStudy = false): void {
 		this._root.set(root);
 		this._currentNode.set(root);
+		this.deletions = [];
 		this._drawingsVisible.set(false);
 		this._repertoire.set(null);
 		this._headers.set(headers);
@@ -339,6 +354,15 @@ export class MoveTreeStore {
 
 	deleteNode(node: PlyNode): void {
 		const parent = node.parent;
+		this.deletions.push({
+			node,
+			index: parent.children.indexOf(node),
+			current: this._currentNode(),
+			rootSolutionFold: this._root().solutionFold,
+		});
+		if (this.deletions.length > UNDO_LIMIT) {
+			this.deletions.shift();
+		}
 		parent.children = parent.children.filter((child) => child !== node);
 
 		if (this.isAtOrBelow(node)) {
@@ -354,6 +378,41 @@ export class MoveTreeStore {
 		this._revision.update((value) => value + 1);
 	}
 
+	/**
+	 * Puts back the move or line deleted last, where it was, with the position that was shown then.
+	 * False when there is nothing to put back (or it hangs from a line no longer in the tree).
+	 */
+	undoDelete(): boolean {
+		const deletion = this.deletions.pop();
+		if (!deletion || !this.inTree(deletion.node.parent)) {
+			this.deletions = [];
+			return false;
+		}
+		const parent = deletion.node.parent;
+		const children = [...parent.children];
+		children.splice(Math.min(deletion.index, children.length), 0, deletion.node);
+		parent.children = children;
+		this._root().solutionFold = deletion.rootSolutionFold;
+		this.setCurrent(this.inTree(deletion.current) ? deletion.current : deletion.node);
+		this._revision.update((value) => value + 1);
+		return true;
+	}
+
+	private inTree(node: MoveNode): boolean {
+		let cursor: MoveNode = node;
+		while (!cursor.isRoot) {
+			if (!cursor.parent.children.includes(cursor)) {
+				return false;
+			}
+			cursor = cursor.parent;
+		}
+		return cursor === this._root();
+	}
+
+	/**
+	 * One level up: the line becomes the main continuation where it branches off (as a variation of a
+	 * variation, it becomes that variation); promoted again, it climbs one more level.
+	 */
 	promoteLine(node: PlyNode): void {
 		this.promoteGenerated(node);
 		let child: MoveNode = node;
@@ -364,6 +423,7 @@ export class MoveTreeStore {
 			if (index > 0) {
 				const [promoted] = parent.children.splice(index, 1);
 				parent.children.unshift(promoted);
+				break;
 			}
 			child = parent;
 			parent = parent.isRoot ? null : parent.parent;

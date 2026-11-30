@@ -23,7 +23,7 @@ import { GameListStore } from '../state/game-list.store';
 import { OpeningExplorerStore } from '../state/opening-explorer.store';
 import { ReportStore } from '../state/report.store';
 import { EngineBarComponent } from './engine-bar/engine-bar.component';
-import { EngineLinesComponent } from './engine-lines/engine-lines.component';
+import { EngineLinesComponent, LineRequest } from './engine-lines/engine-lines.component';
 import { EngineSettingsComponent } from './engine-settings/engine-settings.component';
 import { TablebasePanelComponent } from './tablebase-panel/tablebase-panel.component';
 import { GameHeaderComponent } from './game-header/game-header.component';
@@ -118,6 +118,7 @@ export class NotationPanelComponent implements AfterViewInit, OnDestroy {
 	readonly positionChanged = output<void>();
 
 	readonly engineMoveRequested = output<UciMove>();
+	readonly engineLineRequested = output<LineRequest>();
 
 	readonly explorerMoveRequested = output<UciMove>();
 

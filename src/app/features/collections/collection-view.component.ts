@@ -44,6 +44,7 @@ import {
 } from '../../core/models/collection.model';
 import { compareItems, isTypeSort, typeSequence } from '../../core/services/item-sort';
 import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
+import { RouterLink } from '@angular/router';
 import { CollectionIconComponent } from './collection-icon.component';
 import { PreviewBoardComponent } from './preview-board/preview-board.component';
 import { ViewportService } from '../../core/layout/viewport.service';
@@ -140,6 +141,7 @@ function megabytes(bytes: number): string {
 	selector: 'app-collection-view',
 	standalone: true,
 	imports: [
+		RouterLink,
 		CollectionIconComponent,
 		PreviewBoardComponent,
 		TooltipDirective,
@@ -170,6 +172,13 @@ export class CollectionViewComponent {
 	readonly kind = input.required<CollectionKind>();
 
 	readonly collection = signal<CollectionSummary | null>(null);
+
+	// Back to the shelf the collection is on: the Library, or the Repertoire of its colour.
+	readonly backPath = computed(() => (this.kind() === 'REPERTOIRE' ? '/repertoire' : '/library'));
+	readonly backQuery = computed(() =>
+		this.kind() === 'REPERTOIRE' && this.collection()?.color === 'b' ? { side: 'b' } : null,
+	);
+	readonly backLabel = computed(() => (this.kind() === 'REPERTOIRE' ? 'Back to Repertoire' : 'Back to Library'));
 	readonly items = signal<readonly ItemSummary[]>([]);
 	readonly loading = signal(false);
 	readonly error = signal<string | null>(null);
@@ -700,7 +709,11 @@ export class CollectionViewComponent {
 	exportCollection(): void {
 		const collection = this.collection();
 		this.api.exportCollection(Number(this.id())).subscribe({
-			next: (blob) => saveBlob(blob, `${fileName(collection?.name ?? 'collection')}.pgn`),
+			next: (blob) => {
+				const name = `${fileName(collection?.name ?? 'collection')}.pgn`;
+				saveBlob(blob, name);
+				this.notify.info(`Export ready: ${name}`);
+			},
 			error: (err: Error) => this.notify.error(err.message),
 		});
 	}

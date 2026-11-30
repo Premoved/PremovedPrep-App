@@ -3,6 +3,20 @@
 		<app-signed-out-notice what="this collection is in your account" />
 	} @else {
 		<div class="collection-toolbar">
+			<a
+				class="back"
+				[routerLink]="backPath()"
+				[queryParams]="backQuery()"
+				[appTooltip]="backLabel()"
+				[attr.aria-label]="backLabel()"
+			>
+				<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+					<!-- Boxicons v3.0.8 - https://boxicons.com -->
+					<path
+						d="M9.16 12.25 6.63 10H15c2.21 0 4 1.79 4 4v6h2v-6c0-3.31-2.69-6-6-6H6.63l2.53-2.25-1.33-1.49-5.34 4.75 5.34 4.75 1.33-1.49Z"
+					/>
+				</svg>
+			</a>
 			@if (collection(); as folder) {
 				<app-collection-icon class="toolbar-icon" [icon]="folder.icon"></app-collection-icon>
 				<h1>{{ folder.name }}</h1>

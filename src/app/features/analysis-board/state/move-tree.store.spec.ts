@@ -313,6 +313,48 @@ describe('MoveTreeStore', () => {
 		});
 	});
 
+	describe('undoDelete', () => {
+		it('puts the deleted line back in its place, with the position shown before', () => {
+			const e4 = ply(store, 'e4', AFTER_E4);
+			const e5 = ply(store, 'e5', 'after-e5', Color.BLACK);
+			store.goToRoot();
+			const d4 = ply(store, 'd4', AFTER_D4);
+			store.select(e5);
+
+			store.deleteNode(e4);
+			expect(store.root().children).toEqual([d4]);
+
+			expect(store.undoDelete()).toBe(true);
+			expect(store.root().children).toEqual([e4, d4]);
+			expect(e4.children).toEqual([e5]);
+			expect(store.currentNode()).toBe(e5);
+		});
+
+		it('brings deletions back newest first, then has nothing left', () => {
+			const e4 = ply(store, 'e4', AFTER_E4);
+			store.goToRoot();
+			const d4 = ply(store, 'd4', AFTER_D4);
+
+			store.deleteNode(e4);
+			store.deleteNode(d4);
+
+			expect(store.undoDelete()).toBe(true);
+			expect(store.root().children).toEqual([d4]);
+			expect(store.undoDelete()).toBe(true);
+			expect(store.root().children).toEqual([e4, d4]);
+			expect(store.undoDelete()).toBe(false);
+		});
+
+		it('forgets the deletions of the previous game', () => {
+			const e4 = ply(store, 'e4', AFTER_E4);
+			store.deleteNode(e4);
+
+			store.reset(START_FEN);
+			expect(store.undoDelete()).toBe(false);
+			expect(store.root().children).toEqual([]);
+		});
+	});
+
 	describe('promoteLine', () => {
 		it('moves a side line to the front of its own parent', () => {
 			const e4 = ply(store, 'e4', AFTER_E4);
@@ -323,7 +365,7 @@ describe('MoveTreeStore', () => {
 			expect(store.root().children).toEqual([d4, e4]);
 		});
 
-		it('promotes every ancestor, so a nested side line becomes the mainline', () => {
+		it('climbs one level at a time: a variation of a variation first becomes that variation', () => {
 			const e4 = ply(store, 'e4', AFTER_E4);
 			store.goToRoot();
 			const d4 = ply(store, 'd4', AFTER_D4);
@@ -332,8 +374,10 @@ describe('MoveTreeStore', () => {
 			const nf6 = ply(store, 'Nf6', 'after-nf6', Color.BLACK);
 
 			store.promoteLine(nf6);
-
 			expect(d4.children).toEqual([nf6, d5]);
+			expect(store.root().children).toEqual([e4, d4]);
+
+			store.promoteLine(nf6);
 			expect(store.root().children).toEqual([d4, e4]);
 		});
 	});

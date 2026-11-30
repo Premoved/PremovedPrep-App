@@ -26,6 +26,33 @@
 	box-sizing: border-box;
 }
 
+.back {
+	flex-shrink: 0;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 2rem;
+	height: 2rem;
+	margin-left: -0.4rem;
+	border-radius: 6px;
+	color: var(--text-muted);
+
+	svg {
+		width: 1.3rem;
+		height: 1.3rem;
+	}
+
+	&:hover {
+		background: var(--bg-hover);
+		color: var(--text-strong);
+	}
+
+	&:focus-visible {
+		outline: 2px solid var(--accent-blue);
+		outline-offset: -2px;
+	}
+}
+
 .toolbar-icon {
 	width: 30px;
 	height: 30px;

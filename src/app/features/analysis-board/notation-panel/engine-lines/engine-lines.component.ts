@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, HostListener, computed, inject, output, signal } from '@angular/core';
 import { activeColor } from '../../../../core/chess/fen.util';
 import { UciMove, formatScore, parseUciMove, pvToSan } from '../../../../core/engine/uci';
 import { EngineStore } from '../../state/engine.store';
+import { fitOnScreen } from '../../../../core/browser/menu-placement';
 
 interface RenderedLine {
 	readonly multipv: number;
@@ -9,7 +10,23 @@ interface RenderedLine {
 	readonly moves: string;
 	readonly decisive: boolean;
 	readonly firstMove: UciMove | null;
+	/** The moves shown, the ones Add line and Follow line write into the move tree. */
+	readonly shown: readonly UciMove[];
 }
+
+/** The engine line's moves, to write into the move tree: follow = go to its last move, else stay put. */
+export interface LineRequest {
+	readonly moves: readonly UciMove[];
+	readonly follow: boolean;
+}
+
+interface LineMenu {
+	readonly line: RenderedLine;
+	readonly x: number;
+	readonly y: number;
+}
+
+const MENU_FOOTPRINT = { width: 220, height: 84 };
 
 const PV_MOVES = 12;
 
@@ -25,6 +42,9 @@ export class EngineLinesComponent {
 	readonly engine = inject(EngineStore);
 
 	readonly moveRequested = output<UciMove>();
+	readonly lineRequested = output<LineRequest>();
+
+	readonly menu = signal<LineMenu | null>(null);
 
 	readonly lines = computed<readonly RenderedLine[]>(() => {
 		// The position the engine searched, not wherever the tree happens to be.
@@ -37,10 +57,50 @@ export class EngineLinesComponent {
 			moves: pvToSan(fen, line.pv, PV_MOVES).join(' '),
 			decisive: line.mate !== null || Math.abs(line.cp ?? 0) >= 300,
 			firstMove: parseUciMove(line.pv[0] ?? ''),
+			shown: line.pv
+				.slice(0, PV_MOVES)
+				.map((uci) => parseUciMove(uci))
+				.filter((move): move is UciMove => move !== null),
 		}));
 	});
 
-	play(line: RenderedLine): void {
+	// A click plays the line's first move; Alt+click writes the whole line into the move tree.
+	onClick(line: RenderedLine, event: MouseEvent): void {
+		if (event.altKey) {
+			event.preventDefault();
+			this.addLine(line, false);
+			return;
+		}
 		if (line.firstMove) this.moveRequested.emit(line.firstMove);
+	}
+
+	openMenu(line: RenderedLine, event: MouseEvent): void {
+		// stopPropagation keeps the document handler below from closing it at once.
+		event.preventDefault();
+		event.stopPropagation();
+		if (line.shown.length === 0) {
+			return;
+		}
+		const at = fitOnScreen(event.clientX, event.clientY, MENU_FOOTPRINT);
+		this.menu.set({ line, x: at.x, y: at.y });
+	}
+
+	addFromMenu(follow: boolean): void {
+		const open = this.menu();
+		this.closeMenu();
+		if (open) this.addLine(open.line, follow);
+	}
+
+	@HostListener('document:click')
+	@HostListener('document:contextmenu')
+	@HostListener('document:keydown.escape')
+	@HostListener('window:blur')
+	@HostListener('window:resize')
+	closeMenu(): void {
+		this.menu.set(null);
+	}
+
+	private addLine(line: RenderedLine, follow: boolean): void {
+		if (line.shown.length > 0) this.lineRequested.emit({ moves: line.shown, follow });
 	}
 }

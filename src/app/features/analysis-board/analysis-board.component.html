@@ -48,6 +48,7 @@
 			(moveSelected)="board.selectMove($event)"
 			(positionChanged)="board.refresh()"
 			(engineMoveRequested)="board.executeMove($event.from, $event.to, $event.promotion ?? 'q')"
+			(engineLineRequested)="board.addLine($event.moves, $event.follow)"
 			(explorerMoveRequested)="board.executeMove($event.from, $event.to, $event.promotion ?? 'q')"
 		></app-notation-panel>
 	</section>

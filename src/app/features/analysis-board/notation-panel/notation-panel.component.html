@@ -6,7 +6,10 @@
 	} @else if (tablebaseOpen()) {
 		<app-tablebase-panel (moveRequested)="engineMoveRequested.emit($event)"></app-tablebase-panel>
 	} @else if (engine.enabled()) {
-		<app-engine-lines (moveRequested)="engineMoveRequested.emit($event)"></app-engine-lines>
+		<app-engine-lines
+			(moveRequested)="engineMoveRequested.emit($event)"
+			(lineRequested)="engineLineRequested.emit($event)"
+		></app-engine-lines>
 	}
 </ng-template>
 

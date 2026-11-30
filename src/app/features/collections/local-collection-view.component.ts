@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, signal } from '@angular/core';
 import { DecimalPipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
+import { TooltipDirective } from '../../shared/tooltip/tooltip.directive';
 import { firstValueFrom } from 'rxjs';
 
 import { AuthService } from '../../core/services/auth.service';
@@ -116,7 +117,14 @@ interface EntryDraft {
 @Component({
 	selector: 'app-local-collection-view',
 	standalone: true,
-	imports: [DecimalPipe, RouterLink, PreviewBoardComponent, CollectionIconComponent, FormValidationDirective],
+	imports: [
+		DecimalPipe,
+		RouterLink,
+		PreviewBoardComponent,
+		CollectionIconComponent,
+		FormValidationDirective,
+		TooltipDirective,
+	],
 	templateUrl: './local-collection-view.component.html',
 	styleUrl: './collection-view.component.scss',
 	host: {
@@ -158,6 +166,12 @@ export class LocalCollectionViewComponent {
 	readonly availableTypes = computed<readonly ItemType[]>(() => ITEM_TYPES_BY_KIND[this.kind()]);
 
 	readonly backLink = computed(() => (this.kind() === 'REPERTOIRE' ? '/repertoire' : '/library'));
+	// Back to the shelf the file is on: the Library, or the Repertoire of its colour.
+	readonly backPath = this.backLink;
+	readonly backQuery = computed(() =>
+		this.kind() === 'REPERTOIRE' && this.collection()?.color === 'b' ? { side: 'b' } : null,
+	);
+	readonly backLabel = computed(() => (this.kind() === 'REPERTOIRE' ? 'Back to Repertoire' : 'Back to Library'));
 	readonly title = computed(() => this.collection()?.name ?? '');
 
 	readonly missing = computed(() => !this.loading() && this.collection() === null);
@@ -683,7 +697,9 @@ export class LocalCollectionViewComponent {
 				if (pgn === null) {
 					throw new Error('That file is no longer in the folder');
 				}
-				saveBlob(new Blob([pgn], { type: 'application/x-chess-pgn' }), `${this.title()}.pgn`);
+				const name = `${this.title()}.pgn`;
+				saveBlob(new Blob([pgn], { type: 'application/x-chess-pgn' }), name);
+				this.notify.info(`Export ready: ${name}`);
 			})
 			.catch((error: Error) => this.notify.error(error.message));
 	}

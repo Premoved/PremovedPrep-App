@@ -1,5 +1,15 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import {
+	ChangeDetectionStrategy,
+	Component,
+	computed,
+	effect,
+	inject,
+	input,
+	linkedSignal,
+	signal,
+	untracked,
+} from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { NgTemplateOutlet } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
 import { saveBlob } from '../../core/browser/download';
@@ -96,6 +106,7 @@ const CLOUD_UNREACHABLE = 'Cloud collections not reachable. Check your internet 
 export class CollectionsPageComponent {
 	private readonly api = inject(CollectionApiService);
 	private readonly router = inject(Router);
+	private readonly route = inject(ActivatedRoute);
 	private readonly notify = inject(NotificationService);
 	private readonly confirmDialog = inject(ConfirmService);
 	private readonly clipboard = inject(ClipboardStore);
@@ -108,10 +119,12 @@ export class CollectionsPageComponent {
 	readonly kind = input.required<CollectionKind>();
 	readonly title = input('Collections');
 	readonly description = input('');
+	/** ?side=b in the address: the Black repertoire, so Back (in a collection, or the browser's) returns to it. */
+	readonly side = input<string | undefined>();
 
 	readonly icons = COLLECTION_ICONS;
 
-	readonly color = signal<RepertoireColor>('w');
+	readonly color = linkedSignal<RepertoireColor>(() => (this.side() === 'b' ? 'b' : 'w'));
 	readonly collections = signal<readonly CollectionSummary[]>([]);
 	readonly loading = signal(false);
 	readonly error = signal<string | null>(null);
@@ -378,6 +391,12 @@ export class CollectionsPageComponent {
 
 	switchColor(color: RepertoireColor): void {
 		this.color.set(color);
+		void this.router.navigate([], {
+			relativeTo: this.route,
+			queryParams: { side: color === 'b' ? 'b' : null },
+			queryParamsHandling: 'merge',
+			replaceUrl: true,
+		});
 	}
 
 	open(collection: CollectionSummary): void {
@@ -563,7 +582,7 @@ export class CollectionsPageComponent {
 		if (!this.bridge.embedded()) {
 			const ids = this.selectionInOrder();
 			this.api.exportArchive(this.kind(), this.requestColor(), ids).subscribe({
-				next: (blob) => saveBlob(blob, this.archiveName(ids.length)),
+				next: (blob) => this.deliver(blob, this.archiveName(ids.length)),
 				error: (err: Error) => this.notify.error(err.message),
 			});
 			return;
@@ -604,10 +623,16 @@ export class CollectionsPageComponent {
 			} catch {
 				blob = await firstValueFrom(this.api.exportMixed([], entries));
 			}
-			saveBlob(blob, this.archiveName(cloudIds.length + localPicked.length));
+			this.deliver(blob, this.archiveName(cloudIds.length + localPicked.length));
 		} catch (error) {
 			this.notify.error(error instanceof Error ? error.message : String(error));
 		}
+	}
+
+	// Exports can take a while on a big shelf: a notice says when the file is there.
+	private deliver(blob: Blob, name: string): void {
+		saveBlob(blob, name);
+		this.notify.info(`Export ready: ${name}`);
 	}
 
 	private archiveName(selected: number): string {

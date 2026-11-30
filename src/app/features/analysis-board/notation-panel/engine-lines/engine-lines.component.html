@@ -4,7 +4,8 @@
 			type="button"
 			class="pv"
 			[disabled]="!line.firstMove"
-			(click)="play(line)"
+			(click)="onClick(line, $event)"
+			(contextmenu)="openMenu(line, $event)"
 			(mouseenter)="engine.setHoveredLine(line.multipv)"
 			(mouseleave)="engine.setHoveredLine(null)"
 			(focus)="engine.setHoveredLine(line.multipv)"
@@ -13,6 +14,16 @@
 			<span class="score" [class.decisive]="line.decisive">{{ line.score }}</span>
 			<span class="moves">{{ line.moves }}</span>
 		</button>
+	}
+	@if (menu(); as open) {
+		<div class="line-menu" role="menu" aria-label="Engine line" [style.left.px]="open.x" [style.top.px]="open.y">
+			<button type="button" role="menuitem" class="menu-item" (click)="addFromMenu(false)">
+				<span class="icon" aria-hidden="true">+</span> Add line to move tree
+			</button>
+			<button type="button" role="menuitem" class="menu-item" (click)="addFromMenu(true)">
+				<span class="icon" aria-hidden="true">&#8594;</span> Follow line
+			</button>
+		</div>
 	}
 } @else if (engine.error(); as message) {
 	<p class="empty error">{{ message }}</p>

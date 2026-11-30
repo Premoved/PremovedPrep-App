@@ -22,6 +22,7 @@ import { DrawShape } from '@lichess-org/chessground/draw';
 import { Color as CgColor, Key, Pieces } from '@lichess-org/chessground/types';
 import { Chess, Square } from 'chess.js';
 import { copyText } from '../../../core/browser/clipboard';
+import { UciMove } from '../../../core/engine/uci';
 import { composePgnFile, pgnFileName } from '../../../core/chess/pgn-file';
 import { PgnParserService } from '../../../core/chess/pgn-parser.service';
 import { PgnSerializerService } from '../../../core/chess/pgn-serializer.service';
@@ -425,6 +426,41 @@ export class ChessBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 		}
 	}
 
+	/**
+	 * Writes a line of moves (an engine line) into the move tree from the current position: as a new
+	 * variation, or along the moves already there. follow: the board goes to its last move; otherwise it
+	 * stays where it is.
+	 */
+	addLine(moves: readonly UciMove[], follow: boolean): void {
+		const tree = this.boardTree();
+		if (!tree || moves.length === 0) {
+			return;
+		}
+		const start = tree.currentNode();
+		const game = new Chess(start.fen || DEFAULT_FEN);
+		try {
+			for (const step of moves) {
+				const move = game.move({ from: step.from, to: step.to, promotion: step.promotion ?? 'q' });
+				tree.addMove({
+					from: step.from as SquareName,
+					to: step.to as SquareName,
+					piece: move.piece.toUpperCase() as PieceType,
+					color: move.color === 'w' ? Color.WHITE : Color.BLACK,
+					san: move.san,
+					fen: game.fen(),
+					promotion: move.promotion ? (move.promotion.toUpperCase() as PieceType) : undefined,
+				});
+			}
+		} catch {
+			// The position moved on under the line: what could be written stays.
+		}
+		if (!follow) {
+			tree.select(start);
+		}
+		this.promotionData.set(null);
+		this.syncBoard();
+	}
+
 	onPromotionChosen(piece: string): void {
 		const target = this.promotionData();
 		if (!target) return;
@@ -644,6 +680,15 @@ export class ChessBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (event.key.toLowerCase() === 'f' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
 			this.toggleOrientation();
 			event.preventDefault();
+			return;
+		}
+
+		// Ctrl+Z brings back the move or line deleted last.
+		if (event.key.toLowerCase() === 'z' && (event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+			if (this.boardTree()?.undoDelete()) {
+				this.syncBoard();
+				event.preventDefault();
+			}
 			return;
 		}
 
