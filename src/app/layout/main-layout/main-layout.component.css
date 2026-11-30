@@ -705,3 +705,14 @@ nav {
 		animation: none;
 	}
 }
+
+/* "Unlock as …" (a button, not a link): the same look as the Log In / Register link it replaces. */
+button.footer-btn,
+button.mobile-account {
+	font-family: inherit;
+	text-align: left;
+}
+
+button.footer-btn {
+	font-size: 0.85rem;
+}

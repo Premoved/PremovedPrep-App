@@ -88,7 +88,9 @@ export class UpdateService {
 }
 
 // Hosts the "Download" link may lead to. Anything else from the server is ignored, not opened.
-const DOWNLOAD_HOSTS = new Set(['premovedprep.com', 'www.premovedprep.com', 'github.com']);
+// premovedprep.com redirects to prep.premoved.com; the server links there while copies older than 1.0.0,
+// which accept nothing else, are still installed.
+const DOWNLOAD_HOSTS = new Set(['prep.premoved.com', 'premovedprep.com', 'www.premovedprep.com', 'github.com']);
 
 function trustedDownload(url: string | null | undefined): string | null {
 	try {

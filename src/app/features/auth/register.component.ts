@@ -8,6 +8,7 @@ import { BotCheck } from '../../core/captcha/bot-check';
 import { CaptchaAnswer } from '../../core/captcha/captcha.model';
 import { PasswordRevealDirective } from '../../shared/password-reveal/password-reveal.directive';
 import { FormValidationDirective } from '../../shared/form-validation/form-validation.directive';
+import { PREMOVED } from '../../core/config/premoved';
 
 // Must match the @Pattern on AuthDtos.RegisterRequest.
 const USERNAME_PATTERN = /^[A-Za-z0-9_-]+$/;
@@ -24,6 +25,7 @@ export class RegisterComponent {
 	private readonly auth = inject(AuthService);
 	private readonly router = inject(Router);
 	private readonly notices = inject(NotificationService);
+	readonly premoved = PREMOVED;
 
 	readonly username = signal('');
 	readonly email = signal('');

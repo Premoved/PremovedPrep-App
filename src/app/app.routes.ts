@@ -144,17 +144,6 @@ export const routes: Routes = [
 				canDeactivate: [unsavedChangesGuard],
 				data: { title: 'Settings' },
 			},
-
-			{
-				path: 'terms',
-				loadComponent: () => import('./features/legal/terms.component').then((m) => m.TermsComponent),
-				data: { title: 'Terms of service' },
-			},
-			{
-				path: 'privacy',
-				loadComponent: () => import('./features/legal/privacy.component').then((m) => m.PrivacyComponent),
-				data: { title: 'Privacy policy' },
-			},
 			{
 				path: 'third-party',
 				loadComponent: () => import('./features/legal/third-party.component').then((m) => m.ThirdPartyComponent),

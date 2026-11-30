@@ -19,6 +19,10 @@ import { TabsStore } from '../../core/tabs/tabs.store';
 import { ReleaseFocusDirective } from '../../core/browser/release-focus.directive';
 import { environment } from '../../../environments/environment';
 import { fitOnScreen } from '../../core/browser/menu-placement';
+import { PREMOVED } from '../../core/config/premoved';
+import { SessionService } from '../../core/auth/session.service';
+import { UnlockPrompt } from '../../core/auth/unlock-prompt.service';
+import { UnlockBarComponent } from '../unlock-bar/unlock-bar.component';
 
 interface RailTooltip {
 	readonly text: string;
@@ -51,12 +55,15 @@ const NAV_MENU_FOOTPRINT = { width: 176, height: 44 };
 		ConfirmDialogComponent,
 		TabBarComponent,
 		ReleaseFocusDirective,
+		UnlockBarComponent,
 	],
 	templateUrl: './main-layout.component.html',
 	styleUrl: './main-layout.component.css',
 })
 export class MainLayoutComponent {
 	readonly auth = inject(AuthService);
+	readonly locked = inject(SessionService).locked;
+	readonly unlockPrompt = inject(UnlockPrompt);
 	readonly desktop = inject(DesktopService);
 	private readonly connectivity = inject(ConnectivityService);
 	private readonly notify = inject(NotificationService);
@@ -67,6 +74,7 @@ export class MainLayoutComponent {
 	readonly collapsed = signal(false);
 
 	readonly supportUrl = environment.supportUrl;
+	readonly premoved = PREMOVED;
 
 	readonly railTooltip = signal<RailTooltip | null>(null);
 

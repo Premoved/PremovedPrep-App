@@ -9,7 +9,7 @@ const path = require('node:path');
 const PORT = 41730;
 const HOST = '127.0.0.1';
 
-const DEFAULT_API_ORIGIN = 'https://api.premovedprep.com';
+const DEFAULT_API_ORIGIN = 'https://api.premoved.com';
 
 function apiOrigin() {
 	// Override ignored when packaged: an env var could otherwise redirect credentials elsewhere.

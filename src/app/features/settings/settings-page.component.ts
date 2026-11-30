@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, HostListener, computed, inject, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BoardThemeService } from '../../core/board/board-theme.service';
 import { BOARD_THEMES, BoardTheme } from '../../core/board/board-themes';
@@ -8,44 +8,20 @@ import { pieceSetFor } from '../../core/board/piece-sets';
 import { ViewportService } from '../../core/layout/viewport.service';
 import { CloudStorageService } from '../../core/services/cloud-storage.service';
 import { ConfirmService } from '../../core/services/confirm.service';
-import { SessionSummary } from '../../core/models/user.model';
 import { ARROW_PALETTE, ARROW_SLOTS, MoveDestStyle } from '../../core/models/preferences.model';
 import { AuthService } from '../../core/services/auth.service';
-import { NotificationService } from '../../core/services/notification.service';
 import { PreferencesStore } from '../../core/services/preferences.store';
 import { ThemeName, ThemeService } from '../../core/services/theme.service';
 import { MoveSoundService } from '../../core/sound/move-sound.service';
 import { SettingsPreviewComponent } from './settings-preview.component';
-import { PasswordRevealDirective } from '../../shared/password-reveal/password-reveal.directive';
 import { RecoveryCodeComponent } from './recovery-code.component';
 import { environment } from '../../../environments/environment';
-import { FormValidationDirective } from '../../shared/form-validation/form-validation.directive';
-
-const MIN_PASSWORD = 8;
-
-// Not a hash limit: the server only ever sees a fixed-length KDF output, never the raw password.
-const MAX_PASSWORD = 200;
-
-const RELATIVE = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
-const UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
-	['second', 60],
-	['minute', 60],
-	['hour', 24],
-	['day', 30],
-	['month', 12],
-];
+import { PREMOVED } from '../../core/config/premoved';
 
 @Component({
 	selector: 'app-settings-page',
 	standalone: true,
-	imports: [
-		NgTemplateOutlet,
-		RouterLink,
-		SettingsPreviewComponent,
-		PasswordRevealDirective,
-		RecoveryCodeComponent,
-		FormValidationDirective,
-	],
+	imports: [NgTemplateOutlet, RouterLink, SettingsPreviewComponent, RecoveryCodeComponent],
 	templateUrl: './settings-page.component.html',
 	styleUrl: './settings-page.component.scss',
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +31,8 @@ export class SettingsPageComponent {
 	readonly contactEmail = environment.contactEmail;
 	readonly sourceCodeUrl = environment.sourceCodeUrl;
 	readonly supportUrl = environment.supportUrl;
+	// The account itself (username, password, sessions, deletion) and the Terms: on premoved.com.
+	readonly premoved = PREMOVED;
 
 	readonly auth = inject(AuthService);
 
@@ -71,8 +49,6 @@ export class SettingsPageComponent {
 	private readonly boardTheme = inject(BoardThemeService);
 	private readonly sounds = inject(MoveSoundService);
 	private readonly route = inject(ActivatedRoute);
-	private readonly router = inject(Router);
-	private readonly notify = inject(NotificationService);
 	private readonly confirmDialog = inject(ConfirmService);
 	readonly viewport = inject(ViewportService);
 
@@ -94,185 +70,6 @@ export class SettingsPageComponent {
 		return this.cloud.percent() >= 75 ? 'high' : 'normal';
 	});
 
-	readonly editingUsername = signal(false);
-	readonly usernameDraft = signal('');
-	readonly usernameBusy = signal(false);
-	readonly usernameError = signal('');
-
-	readonly usernameValid = computed(() => {
-		const value = this.usernameDraft().trim();
-		return value.length >= 3 && value.length <= 32 && /^[A-Za-z0-9_-]+$/.test(value);
-	});
-
-	readonly editingPassword = signal(false);
-	readonly currentPassword = signal('');
-	readonly newPassword = signal('');
-	readonly confirmPassword = signal('');
-	readonly passwordBusy = signal(false);
-	readonly passwordError = signal('');
-	readonly passwordDone = signal('');
-
-	readonly passwordProblem = computed(() => {
-		const next = this.newPassword();
-		const confirm = this.confirmPassword();
-
-		if (next.length > 0 && next.length < MIN_PASSWORD) {
-			return `Use at least ${MIN_PASSWORD} characters.`;
-		}
-		if (next.length > MAX_PASSWORD) {
-			return `That is longer than ${MAX_PASSWORD} characters, which is as much as the hash can hold.`;
-		}
-		if (confirm.length > 0 && confirm !== next) {
-			return 'The two new passwords do not match.';
-		}
-		if (next.length > 0 && next === this.currentPassword()) {
-			return 'That is the password you already have.';
-		}
-		return '';
-	});
-
-	readonly passwordReady = computed(
-		() =>
-			this.currentPassword().length > 0 &&
-			this.newPassword().length >= MIN_PASSWORD &&
-			this.confirmPassword() === this.newPassword() &&
-			this.passwordProblem() === '',
-	);
-
-	readonly sessions = signal<readonly SessionSummary[]>([]);
-	readonly sessionsLoaded = signal(false);
-	readonly sessionsError = signal('');
-	readonly sessionBusy = signal<number | null>(null);
-	readonly othersBusy = signal(false);
-
-	readonly hasOtherSessions = computed(() => this.sessions().some((session) => !session.current));
-
-	readonly deleting = signal(false);
-	readonly deleteConfirm = signal('');
-	readonly deleteBusy = signal(false);
-	readonly deleteError = signal('');
-
-	// Exact match, not a checkbox: typing the visible username is the deliberate confirmation step.
-	readonly deleteReady = computed(() => {
-		const username = this.auth.currentUser()?.username;
-		return username !== undefined && this.deleteConfirm().trim() === username;
-	});
-
-	startDelete(): void {
-		this.deleteConfirm.set('');
-		this.deleteError.set('');
-		this.deleting.set(true);
-	}
-
-	cancelDelete(): void {
-		this.deleting.set(false);
-		this.deleteConfirm.set('');
-		this.deleteError.set('');
-	}
-
-	loadSessions(): void {
-		if (!this.auth.isLoggedIn()) return;
-
-		this.auth.sessions().subscribe({
-			next: (list) => {
-				this.sessions.set(list);
-				this.sessionsLoaded.set(true);
-				this.sessionsError.set('');
-			},
-			error: (err: Error) => {
-				this.sessionsLoaded.set(true);
-				this.sessionsError.set(err.message);
-			},
-		});
-	}
-
-	endSession(session: SessionSummary): void {
-		if (this.sessionBusy() !== null) return;
-
-		if (session.current) {
-			void this.signOutHere();
-			return;
-		}
-
-		this.sessionBusy.set(session.id);
-		this.sessionsError.set('');
-		this.auth.endSession(session.id).subscribe({
-			next: () => {
-				this.sessionBusy.set(null);
-				this.loadSessions();
-			},
-			error: (err: Error) => {
-				this.sessionBusy.set(null);
-				this.sessionsError.set(err.message);
-			},
-		});
-	}
-
-	// Asked before signing out, while a saved choice can still reach the account.
-	private async signOutHere(): Promise<void> {
-		if (!(await this.confirmDiscardOrSave())) return;
-		this.prefs.flush();
-		// Ending the current session signs out and clears local auth state, not only the server row.
-		this.auth.logout();
-		void this.router.navigateByUrl('/home');
-	}
-
-	endOtherSessions(): void {
-		if (this.othersBusy()) return;
-
-		this.othersBusy.set(true);
-		this.sessionsError.set('');
-		this.auth.endOtherSessions().subscribe({
-			next: () => {
-				this.othersBusy.set(false);
-				this.loadSessions();
-				this.notify.info('Every other browser has been signed out.');
-			},
-			error: (err: Error) => {
-				this.othersBusy.set(false);
-				this.sessionsError.set(err.message);
-			},
-		});
-	}
-
-	since(iso: string): string {
-		const then = Date.parse(iso);
-		if (Number.isNaN(then)) {
-			return 'at an unknown time';
-		}
-
-		let value = (then - Date.now()) / 1000;
-		for (const [unit, span] of UNITS) {
-			if (Math.abs(value) < span) {
-				return RELATIVE.format(Math.round(value), unit);
-			}
-			value /= span;
-		}
-		return RELATIVE.format(Math.round(value), 'year');
-	}
-
-	confirmDelete(): void {
-		if (!this.deleteReady() || this.deleteBusy()) return;
-
-		this.deleteBusy.set(true);
-		this.deleteError.set('');
-		this.auth.deleteAccount(this.deleteConfirm().trim()).subscribe({
-			next: () => {
-				this.deleteBusy.set(false);
-				this.deleting.set(false);
-				// The account is gone: nothing left to save the board choices to.
-				this.prefs.discard();
-				this.auth.logout();
-				void this.router.navigateByUrl('/home');
-				this.notify.info('Your account and everything in it have been deleted.');
-			},
-			error: (err: Error) => {
-				this.deleteBusy.set(false);
-				this.deleteError.set(err.message);
-			},
-		});
-	}
-
 	constructor() {
 		this.route.fragment.pipe(takeUntilDestroyed()).subscribe((fragment) => this.scrollTo(fragment));
 		this.refreshStorage();
@@ -283,7 +80,6 @@ export class SettingsPageComponent {
 	refreshStorage(): void {
 		if (!this.auth.isLoggedIn()) return;
 		this.cloud.refresh();
-		this.loadSessions();
 	}
 
 	formatBytes(bytes: number): string {
@@ -350,81 +146,6 @@ export class SettingsPageComponent {
 		if (answer === 'confirm') this.prefs.save();
 		else this.prefs.discard();
 		return true;
-	}
-
-	startUsernameEdit(): void {
-		this.usernameDraft.set(this.auth.currentUser()?.username ?? '');
-		this.usernameError.set('');
-		this.editingUsername.set(true);
-	}
-
-	cancelUsernameEdit(): void {
-		this.editingUsername.set(false);
-		this.usernameError.set('');
-	}
-
-	submitUsername(): void {
-		if (!this.usernameValid() || this.usernameBusy()) return;
-
-		const wanted = this.usernameDraft().trim();
-		if (wanted === this.auth.currentUser()?.username) {
-			this.cancelUsernameEdit();
-			return;
-		}
-
-		this.usernameBusy.set(true);
-		this.usernameError.set('');
-		this.auth.changeUsername(wanted).subscribe({
-			next: () => {
-				this.usernameBusy.set(false);
-				this.editingUsername.set(false);
-			},
-			error: (err: Error) => {
-				this.usernameBusy.set(false);
-				this.usernameError.set(err.message);
-			},
-		});
-	}
-
-	togglePasswordForm(): void {
-		const opening = !this.editingPassword();
-		this.editingPassword.set(opening);
-		if (!opening) {
-			this.clearPasswordFields();
-		}
-		this.passwordDone.set('');
-		this.passwordError.set('');
-	}
-
-	submitPassword(): void {
-		if (!this.passwordReady() || this.passwordBusy()) return;
-
-		this.passwordBusy.set(true);
-		this.passwordError.set('');
-		this.auth.changePassword(this.currentPassword(), this.newPassword()).subscribe({
-			next: () => {
-				this.passwordBusy.set(false);
-				this.clearPasswordFields();
-				this.editingPassword.set(false);
-				this.passwordDone.set('Your password has been changed. Any other device is now signed out.');
-				this.loadSessions();
-			},
-			error: (err: Error) => {
-				this.passwordBusy.set(false);
-				this.passwordError.set(err.message);
-			},
-		});
-	}
-
-	clearPasswordNotice(): void {
-		if (this.passwordError() !== '') this.passwordError.set('');
-		if (this.passwordDone() !== '') this.passwordDone.set('');
-	}
-
-	private clearPasswordFields(): void {
-		this.currentPassword.set('');
-		this.newPassword.set('');
-		this.confirmPassword.set('');
 	}
 
 	private scrollTo(fragment: string | null): void {

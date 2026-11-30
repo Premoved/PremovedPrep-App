@@ -23,6 +23,10 @@ extraResources:
 
 asar: true
 
+# Chromium's UI strings: the app is in English only.
+electronLanguages:
+  - en-US
+
 # A worker_threads Worker can't start from inside app.asar, and Windows can't load an icon from it.
 # chess.js goes out with the workers: an unpacked worker resolves node_modules beside itself, in
 # app.asar.unpacked, and never looks inside app.asar.

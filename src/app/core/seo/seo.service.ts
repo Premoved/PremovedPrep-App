@@ -4,7 +4,7 @@ import { ActivatedRoute, NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
 const SITE = 'PremovedPrep';
-const ORIGIN = 'https://premovedprep.com';
+const ORIGIN = 'https://prep.premoved.com';
 
 const FALLBACK_DESCRIPTION =
 	'A chess analysis tool for tournament preparation, building organized repertoires, studying opponents and exploring database games.';

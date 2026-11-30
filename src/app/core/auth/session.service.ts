@@ -24,6 +24,14 @@ export class SessionService {
 	readonly currentUser = this._currentUser.asReadonly();
 	readonly isLoggedIn = computed(() => this._currentUser() !== null);
 
+	/**
+	 * Logged in to Premoved (on premoved.com or another Premoved app), but this browser has no key for
+	 * the account's files on this site yet: the password, entered once, unlocks them. Until then the
+	 * site is used as without an account.
+	 */
+	private readonly _locked = signal<UserSummary | null>(null);
+	readonly locked = this._locked.asReadonly();
+
 	private renewal: Observable<string | null> | null = null;
 	private ahead: ReturnType<typeof setTimeout> | null = null;
 
@@ -67,8 +75,52 @@ export class SessionService {
 			// Storage unavailable: treated as no stored session.
 		}
 
-		// No key for this account: sign out locally rather than show a session that can decrypt nothing.
+		// No key for this account here: not shown as signed in, since it can decrypt nothing, but kept
+		// as locked, so the password alone can unlock it (no new sign-in).
 		this.forget();
+		this._locked.set(user);
+	}
+
+	/**
+	 * Unlocks the files of a locked session with the password, or with the Recovery Code, and signs in.
+	 * Throws an Error whose message is shown as it is.
+	 */
+	async unlock(secret: string, kind: 'password' | 'recovery'): Promise<void> {
+		if (this._locked() === null) {
+			return;
+		}
+
+		let response: AuthResponse;
+		try {
+			response = await firstValueFrom(
+				this.http.post<AuthResponse>(`${this.baseUrl}/refresh`, {}, { withCredentials: true, context: skip() }),
+			);
+		} catch (error) {
+			if (error instanceof HttpErrorResponse && error.status === 401) {
+				this._locked.set(null);
+				throw new Error('Your session has ended. Log in again.', { cause: error });
+			}
+			throw new Error('Check your connection and try again.', { cause: error });
+		}
+
+		storeAccessToken(response.token, response.expiresInSeconds);
+		try {
+			const stored = await this.vault.vault();
+			if (kind === 'password') {
+				await this.vault.unlockWithPassword(secret, response.user.email, stored, response.user.id);
+			} else {
+				await this.vault.unlockWithRecoveryCode(secret, response.user.email, stored, response.user.id);
+			}
+		} catch (error) {
+			clearAccessToken();
+			if (error instanceof HttpErrorResponse) {
+				throw new Error('Check your connection and try again.', { cause: error });
+			}
+			throw new Error(kind === 'password' ? 'Incorrect password' : 'Incorrect Recovery Code', { cause: error });
+		}
+
+		this._locked.set(null);
+		this.apply(response);
 	}
 
 	apply(response: AuthResponse): void {
@@ -124,6 +176,7 @@ export class SessionService {
 
 	forget(): void {
 		const wasSignedIn = this._currentUser() !== null;
+		this._locked.set(null);
 
 		clearAccessToken();
 

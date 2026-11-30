@@ -2,7 +2,7 @@
 
 PremovedPrep is a tournament preparation platform, designed for chess analysis, exploring database games, studying opponents and building repertoires.
 
-Both the website and the desktop application are free. The website is live at **[premovedprep.com](https://premovedprep.com)** and the application can be downloaded from **[its Desktop App page](https://premovedprep.com/app)**.
+Both the website and the desktop application are free. The website is live at **[prep.premoved.com](https://prep.premoved.com)** and the application can be downloaded from **[its Desktop App page](https://prep.premoved.com/app)**.
 
 This project was developed with heavy use of Claude.
 

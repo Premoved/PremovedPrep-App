@@ -27,6 +27,7 @@ import { AgentSelectionStore } from '../../../core/agent/agent-selection.store';
 import { LocalEngineCard } from '../../../core/agent/agent.models';
 import { EngineConcurrencyStore } from '../../../core/engine/engine-concurrency.store';
 import { EngineLoadStore } from '../../../core/engine/engine-load.store';
+import { EngineProfileStore } from '../../../core/engine/engine-profile.store';
 import { EngineLine, parseInfoLine, parseUciMove } from '../../../core/engine/uci';
 import { UciSession } from '../../../core/engine/uci-session';
 import { GamePreviewStore } from './game-preview.store';
@@ -53,6 +54,7 @@ export class EngineStore {
 	private readonly destroyRef = inject(DestroyRef);
 	private readonly load = inject(EngineLoadStore);
 	private readonly concurrency = inject(EngineConcurrencyStore);
+	private readonly profile = inject(EngineProfileStore);
 
 	// Effects below run against this, not the default injector: a view effect stops when its
 	// tab is a detached (off-screen) view, which would silently pause the engine process.
@@ -237,11 +239,13 @@ export class EngineStore {
 
 	private useDefinition(definition: EngineDefinition): void {
 		this._definition.set(definition);
-		this._settings.set({
-			...this.defaultSettings(definition),
-			threads: this.recommendedThreads(),
-			hashMb: this.recommendedHashMb(),
-		});
+		this._settings.set(
+			this.profile.apply({
+				...this.defaultSettings(definition),
+				threads: this.recommendedThreads(),
+				hashMb: this.recommendedHashMb(),
+			}),
+		);
 	}
 
 	setHoveredLine(multipv: number | null): void {
@@ -257,12 +261,12 @@ export class EngineStore {
 	}
 
 	private defaultSettings(definition: EngineDefinition): EngineSettings {
-		return {
+		return this.profile.apply({
 			searchSeconds: Infinity,
 			multiPv: 2,
 			threads: recommendedThreads(this.capabilities, definition),
 			hashMb: recommendedHashMb(this.capabilities, definition),
-		};
+		});
 	}
 
 	private start(

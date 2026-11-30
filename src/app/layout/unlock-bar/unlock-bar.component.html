@@ -1,0 +1,72 @@
+@if (session.locked(); as user) {
+	@if (!prompt.hidden()) {
+		<section class="unlock-bar" aria-label="Unlock your files">
+			<div class="row">
+				<!-- Boxicons v3.0.8 - https://boxicons.com -->
+				<svg class="lock" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+					<path
+						d="M12 2C9.24 2 7 4.24 7 7v3H6c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2h-1V7c0-2.76-2.24-5-5-5M9 7c0-1.65 1.35-3 3-3s3 1.35 3 3v3H9zm9 13H6v-8h12z"
+					/>
+				</svg>
+				<p class="text">
+					You are logged in as <strong>{{ user.username }}</strong
+					>. Enter your password once to access your cloud collection files.
+				</p>
+				@if (!prompt.expanded()) {
+					<div class="actions">
+						<button type="button" class="primary" (click)="prompt.open()">Unlock</button>
+						<button type="button" class="quiet" (click)="prompt.notNow()">Not now</button>
+					</div>
+				}
+			</div>
+
+			@if (prompt.expanded()) {
+				<form class="form" (submit)="submit($event)">
+					<div class="field">
+						@if (kind() === 'password') {
+							<input
+								#field
+								type="password"
+								appPasswordReveal
+								name="password"
+								autocomplete="current-password"
+								aria-label="Password"
+								placeholder="Password"
+								[value]="secret()"
+								(input)="onInput($event)"
+							/>
+						} @else {
+							<input
+								#field
+								type="text"
+								name="recovery-code"
+								autocomplete="off"
+								spellcheck="false"
+								aria-label="Recovery Code"
+								placeholder="Recovery Code"
+								[value]="secret()"
+								(input)="onInput($event)"
+							/>
+						}
+					</div>
+					<button type="submit" class="primary" [disabled]="!secret() || busy()">
+						{{ busy() ? 'Unlocking…' : 'Unlock' }}
+					</button>
+					<button type="button" class="quiet" (click)="prompt.notNow()">Not now</button>
+				</form>
+				@if (error(); as message) {
+					<p class="error" role="alert">{{ message }}</p>
+				}
+				<p class="links">
+					<a href="#" (click)="toggleKind($event)">{{
+						kind() === 'password' ? 'Use your Recovery Code instead' : 'Use your password instead'
+					}}</a>
+					<span aria-hidden="true">·</span>
+					<a routerLink="/forgot-password">Forgotten your password?</a>
+					<span aria-hidden="true">·</span>
+					<span>Not you? <a href="#" (click)="logout($event)">Log out</a></span>
+				</p>
+			}
+		</section>
+	}
+}

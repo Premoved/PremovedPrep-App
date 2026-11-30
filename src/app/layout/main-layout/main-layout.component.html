@@ -88,14 +88,25 @@
 				>
 			</a>
 
-			<a
-				class="mobile-account"
-				[routerLink]="auth.isLoggedIn() ? '/settings' : '/login'"
-				[fragment]="auth.isLoggedIn() ? 'account' : undefined"
-				[attr.aria-label]="auth.isLoggedIn() ? 'Account' : 'Log in'"
-			>
-				<ng-container [ngTemplateOutlet]="accountIcon"></ng-container>
-			</a>
+			@if (locked(); as user) {
+				<button
+					type="button"
+					class="mobile-account"
+					[attr.aria-label]="'Unlock as ' + user.username"
+					(click)="unlockPrompt.open()"
+				>
+					<ng-container [ngTemplateOutlet]="accountIcon"></ng-container>
+				</button>
+			} @else {
+				<a
+					class="mobile-account"
+					[routerLink]="auth.isLoggedIn() ? '/settings' : '/login'"
+					[fragment]="auth.isLoggedIn() ? 'account' : undefined"
+					[attr.aria-label]="auth.isLoggedIn() ? 'Account' : 'Log in'"
+				>
+					<ng-container [ngTemplateOutlet]="accountIcon"></ng-container>
+				</a>
+			}
 		</header>
 	}
 
@@ -240,6 +251,30 @@
 							<span>Sign out</span>
 						</button>
 					</div>
+				} @else if (locked(); as user) {
+					<button
+						type="button"
+						class="footer-btn login-btn"
+						(click)="unlockPrompt.open()"
+						(mouseenter)="showRailTooltip($event)"
+						(mouseleave)="hideRailTooltip()"
+						(focus)="showRailTooltip($event)"
+						(blur)="hideRailTooltip()"
+					>
+						<!-- Boxicons v3.0.8 - https://boxicons.com -->
+						<svg
+							xmlns="http://www.w3.org/2000/svg"
+							viewBox="0 0 24 24"
+							class="footer-icon"
+							fill="currentColor"
+							aria-hidden="true"
+						>
+							<path
+								d="M12 2C9.24 2 7 4.24 7 7v3H6c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8c0-1.1-.9-2-2-2h-1V7c0-2.76-2.24-5-5-5M9 7c0-1.65 1.35-3 3-3s3 1.35 3 3v3H9zm9 13H6v-8h12z"
+							/>
+						</svg>
+						<span class="nav-label">Unlock as {{ user.username }}</span>
+					</button>
 				} @else {
 					<a
 						class="footer-btn login-btn"
@@ -310,7 +345,9 @@
 				<div class="support-row">
 					<a
 						class="source-link"
-						routerLink="/terms"
+						[href]="premoved.termsUrl"
+						target="_blank"
+						rel="noopener noreferrer"
 						(mouseenter)="showRailTooltip($event)"
 						(mouseleave)="hideRailTooltip()"
 						(focus)="showRailTooltip($event)"
@@ -340,6 +377,7 @@
 	</aside>
 
 	<main class="content">
+		<app-unlock-bar></app-unlock-bar>
 		<router-outlet></router-outlet>
 	</main>
 
