@@ -37,10 +37,21 @@ export class TooltipDirective implements OnDestroy {
 		const node = document.createElement('div');
 		node.className = 'app-tooltip';
 		node.textContent = text;
-		node.style.left = `${rect.left + rect.width / 2}px`;
-		node.style.top = `${rect.top - 8}px`;
 		document.body.appendChild(node);
 		this.node = node;
+
+		// Centred above the element, but kept on screen: moved in from an edge, or below when there is no
+		// room above.
+		const margin = 8;
+		const half = node.offsetWidth / 2;
+		const centre = rect.left + rect.width / 2;
+		node.style.left = `${Math.max(margin + half, Math.min(centre, window.innerWidth - margin - half))}px`;
+		if (rect.top - 8 - node.offsetHeight < margin) {
+			node.style.top = `${rect.bottom + 8}px`;
+			node.style.transform = 'translate(-50%, 0)';
+		} else {
+			node.style.top = `${rect.top - 8}px`;
+		}
 	}
 
 	// A label shown by a long press stays its full time: lifting the finger does not close it.

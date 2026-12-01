@@ -39,6 +39,18 @@
 	}
 }
 
+// Follow line: the line held still, and the move the board shows.
+.pv.following {
+	background: var(--bg-hover);
+	box-shadow: inset 3px 0 0 var(--accent-blue);
+}
+
+.move.at {
+	border-radius: 3px;
+	background: var(--accent-blue);
+	color: #fff;
+}
+
 .score {
 	flex: 0 0 3.25rem;
 	color: var(--text-main);

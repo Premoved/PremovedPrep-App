@@ -729,12 +729,11 @@ app-preview-board {
 		clip-path: inset(50%);
 	}
 
+	// Import, Export and New stay together: on the first row when they fit, otherwise all on the second.
 	.toolbar-actions {
-		display: contents;
-	}
-
-	.import {
-		margin-left: auto;
+		flex: 1 0 auto;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 	}
 
 	.selection-actions {

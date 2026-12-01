@@ -2,23 +2,23 @@ import { ChangeDetectionStrategy, Component, HostListener, computed, inject, out
 import { activeColor } from '../../../../core/chess/fen.util';
 import { UciMove, formatScore, parseUciMove, pvToSan } from '../../../../core/engine/uci';
 import { EngineStore } from '../../state/engine.store';
+import { LineFollowStore } from '../../state/line-follow.store';
 import { fitOnScreen } from '../../../../core/browser/menu-placement';
 
 interface RenderedLine {
 	readonly multipv: number;
 	readonly score: string;
 	readonly moves: string;
+	/** The same moves one by one (a move number stays with its move). */
+	readonly tokens: readonly string[];
 	readonly decisive: boolean;
 	readonly firstMove: UciMove | null;
-	/** The moves shown, the ones Add line and Follow line write into the move tree. */
+	/** The moves shown: the ones Add line writes into the move tree and Follow line steps through. */
 	readonly shown: readonly UciMove[];
 }
 
-/** The engine line's moves, to write into the move tree: follow = go to its last move, else stay put. */
-export interface LineRequest {
-	readonly moves: readonly UciMove[];
-	readonly follow: boolean;
-}
+/** An engine line's moves, to write into the move tree. */
+export type LineRequest = readonly UciMove[];
 
 interface LineMenu {
 	readonly line: RenderedLine;
@@ -43,6 +43,7 @@ export class EngineLinesComponent {
 
 	readonly moveRequested = output<UciMove>();
 	readonly lineRequested = output<LineRequest>();
+	readonly follow = inject(LineFollowStore);
 
 	readonly menu = signal<LineMenu | null>(null);
 
@@ -55,6 +56,7 @@ export class EngineLinesComponent {
 			multipv: line.multipv,
 			score: formatScore(line, turn),
 			moves: pvToSan(fen, line.pv, PV_MOVES).join(' '),
+			tokens: pvToSan(fen, line.pv, PV_MOVES),
 			decisive: line.mate !== null || Math.abs(line.cp ?? 0) >= 300,
 			firstMove: parseUciMove(line.pv[0] ?? ''),
 			shown: line.pv
@@ -68,7 +70,7 @@ export class EngineLinesComponent {
 	onClick(line: RenderedLine, event: MouseEvent): void {
 		if (event.altKey) {
 			event.preventDefault();
-			this.addLine(line, false);
+			this.addLine(line);
 			return;
 		}
 		if (line.firstMove) this.moveRequested.emit(line.firstMove);
@@ -85,10 +87,16 @@ export class EngineLinesComponent {
 		this.menu.set({ line, x: at.x, y: at.y });
 	}
 
-	addFromMenu(follow: boolean): void {
+	addFromMenu(): void {
 		const open = this.menu();
 		this.closeMenu();
-		if (open) this.addLine(open.line, follow);
+		if (open) this.addLine(open.line);
+	}
+
+	followFromMenu(): void {
+		const open = this.menu();
+		this.closeMenu();
+		if (open) this.follow.start(open.line.multipv, open.line.shown, open.line.tokens);
 	}
 
 	@HostListener('document:click')
@@ -100,7 +108,7 @@ export class EngineLinesComponent {
 		this.menu.set(null);
 	}
 
-	private addLine(line: RenderedLine, follow: boolean): void {
-		if (line.shown.length > 0) this.lineRequested.emit({ moves: line.shown, follow });
+	private addLine(line: RenderedLine): void {
+		if (line.shown.length > 0) this.lineRequested.emit(line.shown);
 	}
 }

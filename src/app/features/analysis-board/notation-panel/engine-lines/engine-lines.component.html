@@ -3,6 +3,7 @@
 		<button
 			type="button"
 			class="pv"
+			[class.following]="follow.line() === line.multipv"
 			[disabled]="!line.firstMove"
 			(click)="onClick(line, $event)"
 			(contextmenu)="openMenu(line, $event)"
@@ -12,15 +13,23 @@
 			(blur)="engine.setHoveredLine(null)"
 		>
 			<span class="score" [class.decisive]="line.decisive">{{ line.score }}</span>
-			<span class="moves">{{ line.moves }}</span>
+			@if (follow.line() === line.multipv) {
+				<span class="moves">
+					@for (token of follow.tokens(); track $index) {
+						<span class="move" [class.at]="$index === follow.ply() - 1">{{ token }}</span>{{ ' ' }}
+					}
+				</span>
+			} @else {
+				<span class="moves">{{ line.moves }}</span>
+			}
 		</button>
 	}
 	@if (menu(); as open) {
 		<div class="line-menu" role="menu" aria-label="Engine line" [style.left.px]="open.x" [style.top.px]="open.y">
-			<button type="button" role="menuitem" class="menu-item" (click)="addFromMenu(false)">
+			<button type="button" role="menuitem" class="menu-item" (click)="addFromMenu()">
 				<span class="icon" aria-hidden="true">+</span> Add line to move tree
 			</button>
-			<button type="button" role="menuitem" class="menu-item" (click)="addFromMenu(true)">
+			<button type="button" role="menuitem" class="menu-item" (click)="followFromMenu()">
 				<span class="icon" aria-hidden="true">&#8594;</span> Follow line
 			</button>
 		</div>
