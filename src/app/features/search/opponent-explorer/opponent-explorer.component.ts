@@ -11,6 +11,7 @@ import { OpeningTreeComponent } from '../../analysis-board/notation-panel/openin
 import { EngineStore } from '../../analysis-board/state/engine.store';
 import { TablebaseStore } from '../../analysis-board/state/tablebase.store';
 import { GamePreviewStore } from '../../analysis-board/state/game-preview.store';
+import { LineFollowStore } from '../../analysis-board/state/line-follow.store';
 import { MoveTreeStore } from '../../analysis-board/state/move-tree.store';
 import { OpeningExplorerStore } from '../../analysis-board/state/opening-explorer.store';
 import { OpeningTreeTarget } from '../../analysis-board/state/opening-tree-link';
@@ -35,7 +36,7 @@ const HANDLE_MARGIN_PX = 24;
 	],
 	templateUrl: './opponent-explorer.component.html',
 	styleUrl: './opponent-explorer.component.scss',
-	providers: [MoveTreeStore, EngineStore, TablebaseStore, OpeningExplorerStore, GamePreviewStore],
+	providers: [MoveTreeStore, EngineStore, TablebaseStore, OpeningExplorerStore, GamePreviewStore, LineFollowStore],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class OpponentExplorerComponent {

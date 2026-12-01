@@ -22,6 +22,7 @@ import { ReportBarComponent } from '../../analysis-board/notation-panel/report-b
 import { EngineStore } from '../../analysis-board/state/engine.store';
 import { TablebaseStore } from '../../analysis-board/state/tablebase.store';
 import { GamePreviewStore } from '../../analysis-board/state/game-preview.store';
+import { LineFollowStore } from '../../analysis-board/state/line-follow.store';
 import { MoveTreeStore } from '../../analysis-board/state/move-tree.store';
 import { ReportStore } from '../../analysis-board/state/report.store';
 import { UciMove } from '../../../core/engine/uci';
@@ -51,7 +52,7 @@ export type ReportStatus = 'idle' | 'loading' | 'ready' | 'error';
 	],
 	templateUrl: './advanced-report.component.html',
 	styleUrl: './advanced-report.component.scss',
-	providers: [MoveTreeStore, GamePreviewStore, EngineStore, TablebaseStore, ReportStore],
+	providers: [MoveTreeStore, GamePreviewStore, LineFollowStore, EngineStore, TablebaseStore, ReportStore],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AdvancedReportComponent {
