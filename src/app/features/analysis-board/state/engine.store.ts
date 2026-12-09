@@ -130,7 +130,10 @@ export class EngineStore {
 	readonly maxThreads = computed(() => {
 		const local = this.localEngine();
 		if (local) {
-			return local.threads ? Math.max(1, local.maxThreads ?? this.capabilities.cores) : 1;
+			// The engine's own maximum (1024 for Stockfish) is for any machine; more threads than cores
+			// only slow the search and can run the device out of memory.
+			const cores = this.capabilities.cores;
+			return local.threads ? Math.max(1, Math.min(local.maxThreads ?? cores, cores)) : 1;
 		}
 		return maxThreads(this.capabilities, this._definition());
 	});
