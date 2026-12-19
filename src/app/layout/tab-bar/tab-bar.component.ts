@@ -91,7 +91,7 @@ export class TabBarComponent {
 			event.preventDefault();
 			this.tabs.openTab();
 		} else if (key === 'w' && !event.shiftKey) {
-			// Closes the tab, not the window: with tabs in the title bar, there is no menu bar convention to match.
+			// Closes the tab, not the window: tabs sit in the title bar, so no menu bar applies.
 			event.preventDefault();
 			this.close(this.tabs.activeId());
 		} else if (event.key === 'Tab') {

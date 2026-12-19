@@ -9,7 +9,7 @@ export function isOffline(error?: unknown): boolean {
 	return error instanceof ApiError && error.status === 0;
 }
 
-/** No answer from the server: no connection, or the server (or Cloudflare in front of it) cannot reach it. */
+/** No answer: no connection, or the server (or Cloudflare in front) cannot be reached. */
 export function isUnreachable(error?: unknown): boolean {
 	if (isOffline(error)) {
 		return true;

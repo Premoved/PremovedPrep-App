@@ -15,8 +15,7 @@ import { isThemeName } from '../theme/themes';
 
 const STORAGE_KEY = 'premovedprep.preferences';
 
-// The id of the account whose preferences were changed here but not yet saved on it (offline, or
-// the server did not answer). Until they are, this device's preferences win over the account's.
+// Account with unsaved changes made here (offline): this device's preferences win until sent.
 const UNSYNCED_KEY = 'premovedprep.preferences.unsynced';
 
 @Injectable({ providedIn: 'root' })
@@ -60,8 +59,7 @@ export class PreferencesStore {
 
 		effect(() => {
 			const user = this.auth.currentUser();
-			// Cleared on the way out, not only set on the way in: otherwise signing in as a second
-			// account in the same tab would keep the first one's board and theme.
+			// Cleared on sign-out, or a second account in this tab keeps the first one's settings.
 			if (!user) {
 				this.adopted = false;
 				return;
@@ -70,7 +68,6 @@ export class PreferencesStore {
 			untracked(() => this.adopt(user));
 		});
 
-		// Back online: what was changed meanwhile goes to the account.
 		window.addEventListener('online', () => {
 			const user = this.auth.currentUser();
 			if (user && this.unsyncedFor() === user.id) {
@@ -84,7 +81,6 @@ export class PreferencesStore {
 		this.committed.set(stored);
 		this.draft.set(stored);
 		this.repaint();
-		// Not awaited: the manifest only decides which sets the picker offers.
 		void this.boardTheme.loadInstalledPieceSets().then(() => this.repaint());
 	}
 
@@ -117,7 +113,6 @@ export class PreferencesStore {
 		this.scheduleSync();
 	}
 
-	// Sends a sync still waiting out its delay now, e.g. right before signing out drops the session.
 	flush(): void {
 		if (this.syncTimer === null) return;
 		clearTimeout(this.syncTimer);
@@ -143,14 +138,13 @@ export class PreferencesStore {
 		try {
 			localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
 		} catch {
-			// Private mode, or the quota is full: preferences stay in memory for this session.
+			// Private mode or full quota: kept in memory for this session.
 		}
 	}
 
 	private adopt(user: UserSummary): void {
 		this.adopted = true;
 
-		// Changed here while the account could not be reached: these are the newer ones.
 		if (this.unsyncedFor() === user.id) {
 			this.push();
 			return;
@@ -172,7 +166,6 @@ export class PreferencesStore {
 			this.theme.set(user.themePreference);
 		}
 
-		// A new account keeps this machine's board setup.
 		if (!user.boardPreferences) {
 			this.save();
 			this.scheduleSync();
@@ -191,7 +184,6 @@ export class PreferencesStore {
 		}, 400);
 	}
 
-	// One PATCH for both halves, sending the committed copy rather than the draft.
 	private push(): void {
 		const user = this.auth.currentUser();
 		if (!this.auth.isLoggedIn() || !user) return;
@@ -204,7 +196,6 @@ export class PreferencesStore {
 			})
 			.subscribe({
 				next: () => this.markUnsynced(null),
-				// Kept as unsynced: sent again when the connection is back, or at the next sign-in.
 				error: () => undefined,
 			});
 	}

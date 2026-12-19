@@ -1,9 +1,4 @@
-// Export and Import, end to end: a small database is indexed, exported to one .ppdb file, imported
-// into a second, empty install, and must answer every query as the original does once its positions
-// are counted again (an export carries only the games). Games added to the imported copy must not cost
-// it any of the imported ones, and its positions catch up with Update; a file that is not a whole,
-// current export must leave no trace; an import the application closed in the middle of must disappear
-// at start-up.
+// Export and Import end to end: an imported copy must answer every query as the original.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,12 +9,11 @@ const { Chess } = require('chess.js');
 const { DatabaseSync } = require('node:sqlite');
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'premoved-transfer-'));
-// On Windows the indexes go to %LOCALAPPDATA%\PremovedPrep\Databases, read when a Databases is made:
-// pointed into the temporary folder, so the check never touches the real one.
+// Indexes go to a temporary folder, so the check never touches the real install.
 process.env.LOCALAPPDATA = path.join(root, 'local');
 const { Databases } = require('../shell/local/database.js');
 
-// Every step is named as it starts; one that takes too long names itself and fails the check.
+// A step that takes too long names itself and fails the check.
 const STEP_MS = 180_000;
 let step = 'starting';
 let stepTimer = null;
@@ -120,7 +114,6 @@ fs.writeFileSync(first, pgn(400, 'Open Berlin 2024'));
 fs.writeFileSync(second, pgn(120, 'Paris Rapid 2025'));
 
 const quiet = () => undefined;
-// Where a Databases made with this folder keeps its indexes, on every system.
 const indexesOf = (directory) =>
 	process.platform === 'win32'
 		? path.join(process.env.LOCALAPPDATA, 'PremovedPrep', 'Databases')
@@ -132,14 +125,12 @@ const afterE4 = (() => {
 	return board.fen();
 })();
 
-// Positions of a search database, counted the way Add a database does it.
 async function positionsOf(databases, id) {
 	const positions = databases.newPositions(id);
 	await databases.countPositions(positions, true);
 	return positions;
 }
 
-// The games through the search database, the opening tree and its games list through its positions.
 async function answers(databases, id, positions) {
 	const out = {};
 	for (const fen of [start, afterE4]) {
@@ -155,7 +146,6 @@ async function answers(databases, id, positions) {
 let exporter;
 let importer;
 try {
-	// The exporting computer.
 	at('index a PGN');
 	exporter = new Databases(new Settings(), path.join(root, 'one'), quiet);
 	const own = await exporter.add(first, 'TWIC test');
@@ -189,7 +179,6 @@ try {
 	at('answers after the export');
 	same('exported database still answers the same', original, await answers(exporter, own.id, ownPositions));
 
-	// The importing computer: nothing of the PGNs, another folder.
 	at('import');
 	importer = new Databases(new Settings(), path.join(root, 'two'), quiet);
 	const imported = await importer.importFrom(target);
@@ -212,7 +201,6 @@ try {
 	await refuses('rebuild without the PGNs', importer.rebuild(imported.id), /is not on this computer/);
 	same('still ready after the refused rebuild', true, importer.list().find((one) => one.id === imported.id).ready);
 
-	// Games added to the imported copy join the imported ones.
 	at('add games to the import');
 	const added = await importer.append(imported.id, second);
 	same('added games', own.games + 120, added.games);
@@ -225,14 +213,12 @@ try {
 	const tree = await importer.tree(importedPositions, start, null);
 	same('tree counts every game', own.games + 120, tree.games);
 
-	// Exported again from the importing computer, imported back: still the same.
 	at('export again, import back');
 	const again = path.join(root, 'out', 'again.ppdb');
 	await importer.exportTo(imported.id, again);
 	const back = await exporter.importFrom(again);
 	same('re-imported games', own.games + 120, back.games);
 
-	// Files that must be refused, leaving the list and the folder as they were.
 	at('files that must be refused');
 	const before = importer.list().length;
 	const folder = () => fs.readdirSync(indexesOf(path.join(root, 'two'))).sort();
@@ -256,7 +242,6 @@ try {
 	same('refused files leave the folder alone', kept, folder());
 
 	at('unfinished import at start-up');
-	// An import cut short by closing the application.
 	const half = path.join(root, 'three', 'half.sqlite');
 	fs.mkdirSync(path.dirname(half), { recursive: true });
 	fs.writeFileSync(`${half}.part`, 'x');
@@ -280,7 +265,7 @@ clearTimeout(stepTimer);
 try {
 	fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 } catch {
-	// A worker still closing its file on Windows: the temporary folder is left for the system to clear.
+	// A worker may still hold its file on Windows: the system clears the temp folder.
 }
 console.log(`${checks - failures}/${checks} export and import checks passed`);
 process.exit(failures === 0 ? 0 : 1);

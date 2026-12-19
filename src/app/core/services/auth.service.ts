@@ -10,8 +10,8 @@ import { VaultMigrationService } from '../crypto/vault-migration.service';
 import { DEFAULT_KDF, deriveFromPassword, parseKdf } from '../crypto/kdf';
 import { VaultMaterial, VaultView } from '../crypto/vault.model';
 
-// Passwords are split before sending: auth secret to the server, vault key never leaves.
-// Only file using withCredentials: the sole path that sends, sets or clears the refresh cookie.
+// The password splits: auth secret to the server, vault key stays here.
+// Only file using withCredentials: the sole path that touches the refresh cookie.
 @Injectable({ providedIn: 'root' })
 export class AuthService {
 	private readonly http = inject(HttpClient);
@@ -27,8 +27,7 @@ export class AuthService {
 		return this.session.isLoggedIn();
 	}
 
-	// A recovery code is made here but not returned: it cannot survive the trip through the inbox.
-	// The first sign-in replaces it with one the person is actually shown.
+	// The recovery code is not returned: the first sign-in replaces it with one the user sees.
 	register(
 		username: string,
 		email: string,
@@ -54,7 +53,7 @@ export class AuthService {
 		);
 	}
 
-	// Does not sign the person in: a mailed link carries no password, so there is no key to unlock with.
+	// No sign-in: a mailed link carries no password to unlock with.
 	verifyEmail(token: string): Observable<void> {
 		return this.http.post<void>(`${this.baseUrl}/verify-email`, { token }, { withCredentials: true });
 	}
@@ -74,8 +73,7 @@ export class AuthService {
 		});
 	}
 
-	// With a recovery code or unlocked vault the master key is re-sealed; otherwise a new key is
-	// created and data sealed under the old one is deleted.
+	// With a recovery code or unlocked vault the key is re-sealed; otherwise old data is deleted.
 	resetPassword(token: string, newPassword: string, recoveryCode: string | null): Observable<ResetOutcome> {
 		return this.resetContext(token).pipe(
 			switchMap((context) => from(this.rewrapForReset(context, newPassword, recoveryCode))),
@@ -88,7 +86,6 @@ export class AuthService {
 					)
 					.pipe(map(() => ({ keptFiles: !plan.discardData }))),
 			),
-			// The reset screen has no session to hold the key, so it is dropped either way this goes.
 			tap({ finalize: () => void this.vault.lock() }),
 		);
 	}
@@ -133,13 +130,11 @@ export class AuthService {
 			.pipe(tap((user) => this.session.setUser(user)));
 	}
 
-	// Irreversible; the server re-checks the typed username before deleting anything.
 	deleteAccount(username: string) {
 		return this.http.delete<void>(`${this.baseUrl}/me`, { body: { username }, withCredentials: true });
 	}
 
-	// The master key is re-sealed, not replaced, so no stored entry needs rewriting or re-uploading.
-	// Ends every other session on the account, hence the new AuthResponse.
+	// Re-sealed, not replaced: nothing is re-uploaded. Other sessions end, hence the AuthResponse.
 	changePassword(currentPassword: string, newPassword: string): Observable<AuthResponse> {
 		const email = this.session.currentUser()?.email;
 		if (email === undefined) {
@@ -199,7 +194,6 @@ export class AuthService {
 		const prelogin = await this.vault.prelogin(email);
 		const kdf = parseKdf(prelogin.kdf);
 
-		// An account written before encryption signs in with the password itself.
 		if (prelogin.protocol === 'PASSWORD') {
 			return this.signInLegacy(email, password, keepSignedIn, kdf, captcha);
 		}
@@ -230,8 +224,6 @@ export class AuthService {
 		const response = await this.post(email, password, keepSignedIn, captcha);
 		this.signedIn(response);
 
-		// The one moment this browser holds the password: creates key material and starts sealing
-		// what the account already had.
 		await this.migration.adopt(email, password, kdf, response.user.id);
 
 		try {
@@ -257,8 +249,7 @@ export class AuthService {
 		);
 	}
 
-	// Tried in order: an already-unlocked vault in this browser, then the recovery code, then neither
-	// (a new key, discarding data sealed under the old one).
+	// Order: unlocked vault here, then recovery code, then a new key (old sealed data discarded).
 	private async rewrapForReset(
 		context: ResetContext,
 		newPassword: string,

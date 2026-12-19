@@ -8,7 +8,6 @@ import { MoveTreeStore } from './move-tree.store';
 
 export type GameListStatus = 'idle' | 'loading' | 'ready' | 'error';
 
-// Stepping through moves asks only for the position it stops on.
 const POSITION_SETTLE_MS = 150;
 
 const ASCENDING_FIRST: ReadonlySet<GameSortKey> = new Set<GameSortKey>(['WHITE_NAME', 'BLACK_NAME', 'EVENT']);
@@ -40,7 +39,6 @@ export class GameListStore {
 
 	readonly noDatabase = computed(() => this.selection.noPositions());
 
-	// Only the newest request may write the signals above.
 	private requestId = 0;
 
 	private readonly channel = queryChannel('game-list');
@@ -48,12 +46,11 @@ export class GameListStore {
 	private lastFen: string | null = null;
 
 	constructor() {
-		// Reads _active first and returns: a closed tab does not track the position.
+		// Reads _active first: a closed tab must not track the position.
 		effect(() => {
 			if (!this._active()) {
 				return;
 			}
-			// Nothing to read from: the panel says so instead of showing a failure.
 			if (this.selection.noPositions()) {
 				this.cancelSettle();
 				this.requestId++;
@@ -64,7 +61,7 @@ export class GameListStore {
 				return;
 			}
 
-			// Read here, not only inside fetch(): a settled fetch runs outside the effect and would not track it.
+			// Read here: a settled fetch runs outside the effect and would not track it.
 			this.selection.positions();
 
 			const fen = this.tree.currentNode().fen;
@@ -138,7 +135,6 @@ export class GameListStore {
 					this._rows.set([]);
 				}
 				this._hasMore.set(false);
-				// A local database explains itself (too broad, still preparing); the server only fails to answer.
 				this._error.set(failure instanceof AgentError ? failure.message : 'The game database is not reachable.');
 				this._status.set('error');
 			},

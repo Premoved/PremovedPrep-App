@@ -1,6 +1,5 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-// from is aliased because opponentGames takes a parameter of the same name.
 import { Observable, catchError, from as observableFrom, firstValueFrom, of, throwError } from 'rxjs';
 import { isUnreachable } from '../browser/offline';
 import { AgentBridgeService } from '../agent/agent-bridge.service';
@@ -40,7 +39,7 @@ export class SearchApiService {
 			);
 	}
 
-	// The server first; without it, the player list the app keeps (players.js), which answers the same.
+	// The server first; offline, the app's own player list (players.js) answers the same.
 	private orOffline<T>(error: unknown, local: () => Promise<T>): Observable<T> {
 		return this.bridge.embedded() && isUnreachable(error) ? observableFrom(local()) : throwError(() => error);
 	}
@@ -55,7 +54,7 @@ export class SearchApiService {
 				.request<LocalPlayerSuggestion[]>('db.players', { databaseId: local.id, q: query, limit, channel })
 				.then<PlayerSuggestion[]>((rows) =>
 					rows.map((row) => ({
-						// 0 is the agreed 'not a FIDE player' id for a name taken from a PGN.
+						// 0: the agreed id for a name that is not a FIDE player.
 						fideId: 0,
 						name: row.name,
 						federation: null,
@@ -78,17 +77,13 @@ export class SearchApiService {
 
 	private readonly identities = new Map<number, Promise<PlayerIdentity>>();
 
-	/**
-	 * How a local database finds this FIDE player's games, as the server does: by the id the games
-	 * carry, and by the names the server knows the player by where they carry none (see db.opponent).
-	 */
+	/** By FIDE id, plus the server's known names for games without an id (see db.opponent). */
 	async playerIdentity(fideId: number): Promise<LocalPlayerIdentity> {
 		const known = await this.identity(fideId);
 		return { fideId, nameKeys: known.keys, spellings: known.spellings };
 	}
 
-	// Without the server, the names from the player list the app keeps; without that either, the id
-	// alone still finds the games that carry it. Neither is kept: the next search asks the server again.
+	// Offline, names from the app's player list; failing that, the id alone. Never cached.
 	private identity(fideId: number): Promise<PlayerIdentity> {
 		let cached = this.identities.get(fideId);
 		if (!cached) {
@@ -271,7 +266,7 @@ export class SearchApiService {
 		params = withOptional(params, 'to', criteria.to);
 		params = withOptional(params, 'event', criteria.event);
 		params = withOptional(params, 'eco', criteria.eco);
-		// Repeatable parameters rather than comma-joined, which is what Spring reads back into a list.
+		// Repeated parameters, not comma-joined: what Spring reads back into a list.
 		for (const token of criteria.results) {
 			params = params.append('results', token);
 		}

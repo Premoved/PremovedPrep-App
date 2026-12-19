@@ -9,8 +9,7 @@ import { newRecoveryCode, readRecoveryCode } from './recovery-code';
 import { NewVault, Prelogin, RecoverableVault, UnlockableVault, VaultMaterial, VaultView } from './vault.model';
 import { forgetKey, recallKey, rememberKey } from './vault-storage';
 
-// Password -> PBKDF2+HKDF -> vaultKey wraps the master key, which seals every document.
-// Signed in but locked (new device, cleared profile) is a valid state, not empty data.
+// Password -> PBKDF2+HKDF -> vaultKey wraps the master key; locked while signed in is valid.
 @Injectable({ providedIn: 'root' })
 export class VaultService {
 	private readonly http = inject(HttpClient);
@@ -37,8 +36,7 @@ export class VaultService {
 		return open(key, keyId, purpose, envelope);
 	}
 
-	// Refused, not queued: a caller reaching here while locked drew a screen it should not have, and
-	// blocking on an unlock that may never come would turn that bug into a hang.
+	// Refused, not queued: waiting on an unlock that may never come would turn a bug into a hang.
 	private require(): { key: CryptoKey; keyId: string } {
 		const keyId = this._keyId();
 		if (this.masterKey === null || keyId === null) {
@@ -53,8 +51,6 @@ export class VaultService {
 		);
 	}
 
-	// Creates and returns material but unlocks nothing and stores nothing: the caller registers the
-	// account with the result and then signs in like anyone else, on the same path every sign-in uses.
 	async create(password: string, email: string, kdf: KdfParameters = DEFAULT_KDF): Promise<NewVault> {
 		const keyId = toBase64Url(randomBytes(16));
 		const recoveryCode = newRecoveryCode();
@@ -114,8 +110,7 @@ export class VaultService {
 			return false;
 		}
 
-		// Certain, not a guess: the derived key either opens the wrap or fails GCM's auth tag, so a
-		// wrong code cannot accidentally produce a plausible master key.
+		// Certain: a wrong key fails GCM's auth tag instead of giving a plausible master key.
 		try {
 			const recoveryKey = await deriveFromRecoveryCode(normalised, email, parseKdf(vault.kdf));
 			await open(recoveryKey, vault.keyId, 'wrap:recovery', vault.recoveryWrap);
@@ -139,8 +134,7 @@ export class VaultService {
 		return true;
 	}
 
-	// The master key is unchanged, only re-wrapped; skipping this after a password change leaves a
-	// vault nothing can open again, so callers must never treat it as optional.
+	// Not optional after a password change: otherwise nothing can open the vault again.
 	async rewrapForNewPassword(
 		newPassword: string,
 		email: string,
@@ -203,8 +197,7 @@ export class VaultService {
 		email: string,
 		vault: RecoverableVault,
 	): Promise<{ material: VaultMaterial; authSecret: string } | null> {
-		// vault.keyId must match the unlocked key: without this guard, a second account signed in on
-		// this machine could have its key written into somebody else's password reset.
+		// Otherwise another account on this machine could get its key written into this reset.
 		if (!this.unlocked() || this._keyId() !== vault.keyId) {
 			return null;
 		}
@@ -226,8 +219,7 @@ export class VaultService {
 		return fromBase64Url(await open(wrappingKey, keyId, purpose, wrap));
 	}
 
-	// The one extractable key in the application: rewrapForNewPassword must be able to re-seal these
-	// same bytes under a new password without forcing a full re-upload. It never leaves this service.
+	// The only extractable key: a password change re-seals these bytes without a re-upload.
 	private async adoptMaster(keyId: string, rawMaster: Bytes, userId: number | null): Promise<void> {
 		const key = await crypto.subtle.importKey('raw', rawMaster, { name: 'AES-GCM', length: 256 }, true, [
 			'encrypt',
@@ -239,7 +231,6 @@ export class VaultService {
 		this._keyId.set(keyId);
 
 		if (userId !== null) {
-			// Null on the reset screen: no session there for a remembered key to belong to.
 			await rememberKey({ userId, keyId, key });
 		}
 	}

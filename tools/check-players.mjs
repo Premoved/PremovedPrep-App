@@ -1,5 +1,4 @@
-// Builds the offline player list from a list served the way the server serves it, and checks Search
-// opponent's three answers against what the server gives for the same players.
+// Builds the offline player list and checks Search opponent's answers against the server's.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -22,7 +21,6 @@ function same(name, want, got) {
 }
 
 const PLAYERS = [
-	// fideId, name, fed, sex, title, std, rapid, blitz, born, active, ranks
 	[2020009, 'Caruana, Fabiano', 'USA', 'M', 'GM', 2783, 2687, 2738, 1992, 1, [3, 4, 2, 2]],
 	[1503014, 'Carlsen, Magnus', 'NOR', 'M', 'GM', 2833, 2827, 2885, 1990, 1, [1, 1, 1, 1]],
 	[1263293, 'Botea, David-Alexandru', 'ROU', 'M', '', 1900, '', '', 2005, 1, [9, 9, 9, 9]],
@@ -64,8 +62,7 @@ try {
 	same('nickname first', ['Botea, David-Alexandru'], names('Bîtă').slice(0, 1));
 	same('nickname needs its diacritics', [], names('bita'));
 	same('bare FIDE id', ['Carlsen, Magnus'], names('1503014'));
-	// Same rating: the closer name first, then by name; unrated last. Postgres 16 answers the same:
-	// similarity() is 0.583 for "Ozturk, Alim", 0.316 for "Ozturkoglu, Mehmet", 0.059 for "Öztürk, Ali".
+	// Same rating: closer name first, then name; unrated last (as Postgres 16 similarity()).
 	same(
 		'rating, then likeness, then name',
 		['Ozturk, Alim', 'Ozturkoglu, Mehmet', 'Öztürk, Ali', 'Unrated, Ozturk'],

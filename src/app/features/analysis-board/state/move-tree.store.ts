@@ -20,7 +20,6 @@ export interface MoveInput {
 
 const DECIDED_RESULTS: ReadonlySet<string> = new Set(['1-0', '0-1', '1/2-1/2']);
 
-/** A deleted move or line, kept so Ctrl+Z can put it back where it was. */
 interface Deletion {
 	readonly node: PlyNode;
 	readonly index: number;
@@ -28,13 +27,12 @@ interface Deletion {
 	readonly rootSolutionFold: RootNode['solutionFold'];
 }
 
-// How many deletions Ctrl+Z can bring back, newest first.
 const UNDO_LIMIT = 50;
 
 export type ForwardStep =
 	{ kind: 'none' } | { kind: 'drawings' } | { kind: 'moved' } | { kind: 'branch'; variations: PlyNode[] };
 
-/** Analysis tree and cursor. Nodes mutate in place; views subscribe to `revision`. */
+/** Nodes mutate in place; views subscribe to `revision`. */
 @Injectable()
 export class MoveTreeStore {
 	private readonly _root = signal<RootNode>(createRootNode(DEFAULT_FEN, Color.WHITE));
@@ -44,7 +42,6 @@ export class MoveTreeStore {
 
 	private readonly _headers = signal<GameHeaders>(NO_GAME_HEADERS);
 
-	// Bumped whenever the tree is mutated in place.
 	private readonly _revision = signal(0);
 
 	private readonly _savedRevision = signal(0);
@@ -57,7 +54,6 @@ export class MoveTreeStore {
 
 	readonly root = this._root.asReadonly();
 	readonly currentNode = this._currentNode.asReadonly();
-	// With arrows shown together with their move, a move's drawings are always on.
 	readonly drawingsVisible = computed(() => !this._separateDrawings() || this._drawingsVisible());
 	readonly headers = this._headers.asReadonly();
 	readonly isStudy = this._isStudy.asReadonly();
@@ -79,7 +75,7 @@ export class MoveTreeStore {
 		this._savedRevision.set(this._revision());
 	}
 
-	// Forces isDirty() without mutating the tree, so a restored draft is not read as saved.
+	// Forces isDirty(), so a restored draft is not read as saved.
 	markDirty(): void {
 		this._revision.update((value) => value + 1);
 	}
@@ -89,7 +85,6 @@ export class MoveTreeStore {
 	readonly canGoForward = computed(() => {
 		this._revision();
 		const node = this._currentNode();
-		// A collapsed solution boundary blocks forward movement.
 		if (node.solutionFold === 'collapsed') return false;
 		if (node.drawings.length > 0 && !this.drawingsVisible()) return true;
 		return node.children.length > 0;
@@ -180,7 +175,6 @@ export class MoveTreeStore {
 		};
 
 		parent.children.push(node);
-		// Writing a move under a suggested one accepts the suggestion.
 		this.promoteGenerated(parent);
 		this.setCurrent(node);
 		this._revision.update((value) => value + 1);
@@ -370,7 +364,6 @@ export class MoveTreeStore {
 			this._drawingsVisible.set(false);
 		}
 
-		// Deleting a branch can take every solution boundary with it.
 		if (this._isStudy() && !this.hasAnySolutionFold()) {
 			this._root().solutionFold = 'collapsed';
 		}
@@ -378,10 +371,7 @@ export class MoveTreeStore {
 		this._revision.update((value) => value + 1);
 	}
 
-	/**
-	 * Puts back the move or line deleted last, where it was, with the position that was shown then.
-	 * False when there is nothing to put back (or it hangs from a line no longer in the tree).
-	 */
+	/** False when nothing can be put back (or its line is gone). */
 	undoDelete(): boolean {
 		const deletion = this.deletions.pop();
 		if (!deletion || !this.inTree(deletion.node.parent)) {
@@ -409,10 +399,6 @@ export class MoveTreeStore {
 		return cursor === this._root();
 	}
 
-	/**
-	 * One level up: the line becomes the main continuation where it branches off (as a variation of a
-	 * variation, it becomes that variation); promoted again, it climbs one more level.
-	 */
 	promoteLine(node: PlyNode): void {
 		this.promoteGenerated(node);
 		let child: MoveNode = node;
@@ -625,7 +611,6 @@ export class MoveTreeStore {
 			return;
 		}
 
-		// Hide the drawings first; the next press leaves the move.
 		if (this._separateDrawings() && node.drawings.length > 0 && this._drawingsVisible()) {
 			this._drawingsVisible.set(false);
 			return;

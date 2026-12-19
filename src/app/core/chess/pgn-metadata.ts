@@ -1,6 +1,6 @@
 import { ItemType } from '../models/collection.model';
 
-// Reads tags and counts the mainline for list columns; client-side because entries are encrypted.
+// Client-side: entries are encrypted, so the server cannot read their tags.
 export type PgnTags = Readonly<Record<string, string>>;
 
 export interface PgnGame {
@@ -9,7 +9,6 @@ export interface PgnGame {
 	readonly plyCount: number;
 }
 
-// The same columns for every type: the type is a behaviour, not a different kind of content.
 export interface DerivedFields {
 	readonly white: string | null;
 	readonly whiteElo: number | null;
@@ -29,8 +28,7 @@ const TAG_PAIR = /^\s*\[\s*(\w+)\s+"((?:[^"\\]|\\.)*)"\s*]\s*$/;
 
 const UNNAMED = new Set(['nn', 'n.n.', 'n.n', 'unknown', 'unknown player', 'anonymous']);
 
-// Splits on either signal a new game can start with: a tag pair after movetext has been seen, or a
-// tag pair after the roster was closed by a blank line. Exporters disagree on which they emit.
+// A new game starts at a tag pair after movetext or after a blank line: exporters differ.
 export function splitPgn(text: string): PgnGame[] {
 	const games: PgnGame[] = [];
 	let block: string[] = [];
@@ -105,8 +103,7 @@ export function deriveFields(game: PgnGame): DerivedFields {
 	};
 }
 
-// A guess only, for an import that names no type: a set-up position nobody played is taken for a
-// study, anything else for a game. The user can change it later; it changes no content.
+// A guess for imports with no type: a set-up position is taken for a study.
 export function importTypeFor(kind: 'LIBRARY' | 'REPERTOIRE', game: PgnGame): ItemType {
 	const played = isNamed(tag(game, 'White')) && isNamed(tag(game, 'Black'));
 
@@ -116,7 +113,7 @@ export function importTypeFor(kind: 'LIBRARY' | 'REPERTOIRE', game: PgnGame): It
 	return !played && tag(game, 'FEN') !== null ? 'STUDY' : 'GAME';
 }
 
-// What an entry becomes on the other shelf. A pair each way, so moving there and back is lossless.
+// A pair each way, so moving to the other shelf and back is lossless.
 export function convertTypeTo(kind: 'LIBRARY' | 'REPERTOIRE', type: ItemType): ItemType {
 	if (accepts(kind, type)) {
 		return type;
@@ -137,9 +134,7 @@ export function accepts(kind: 'LIBRARY' | 'REPERTOIRE', type: ItemType): boolean
 	return kind === 'LIBRARY' ? type === 'STUDY' || type === 'GAME' : type === 'MAIN_LINE' || type === 'MODEL_GAME';
 }
 
-// Entries saved before every type shared the game fields kept a title and an author beside the
-// PGN. Both were written to Event and Annotator as well, except when a new entry was created with
-// a title only; this puts them there when the tag is missing, so the next save keeps them.
+// Older entries kept a title and author beside the PGN; moves them into Event and Annotator.
 export function withLegacyNames(
 	pgn: string,
 	title: string | null | undefined,
@@ -148,12 +143,10 @@ export function withLegacyNames(
 	return withTagIfMissing(withTagIfMissing(pgn, 'Event', title), 'Annotator', author);
 }
 
-// Sets a tag the file does not have (or holds only as "?"), leaving every other line as it was.
 export function withTagIfMissing(pgn: string, name: string, value: string | null | undefined): string {
 	return tag(parsePgn(pgn), name) !== null ? pgn : withTag(pgn, name, value);
 }
 
-// Sets or replaces one tag, leaving every other line as it was. A blank value changes nothing.
 export function withTag(pgn: string, name: string, value: string | null | undefined): string {
 	const wanted = blankToNull(value);
 	if (wanted === null) {
@@ -178,14 +171,12 @@ export function withTag(pgn: string, name: string, value: string | null | undefi
 		}
 	}
 
-	// A file with no tags at all needs the blank line that separates tags from moves.
 	const inserted = lastTag === -1 && (lines[0] ?? '').trim().length > 0 ? [line, ''] : [line];
 	lines.splice(lastTag + 1, 0, ...inserted);
 	return lines.join('\n');
 }
 
-// Approximate SAN token count, by regex rather than replaying the game on a board: cheap enough to
-// run for every entry in a folder, which actually replaying each one would not be.
+// Approximate, by regex: replaying every entry of a folder would be too slow.
 export function mainlineSan(pgn: string): string[] {
 	let text = pgn
 		.replace(/\{[^}]*}/g, ' ')
@@ -209,8 +200,7 @@ export function mainlineSan(pgn: string): string[] {
 	return moves;
 }
 
-// From the file's own ECO tag only, deliberately: classifying an untagged line would mean sending
-// its moves to the server for lookup, and those moves are exactly what encryption is protecting.
+// Own ECO tag only: classifying would send the moves to the server, which encryption protects.
 function ecoFor(game: PgnGame): string | null {
 	const tagged = tag(game, 'ECO');
 	return tagged === null ? null : tagged.slice(0, 3);
@@ -287,7 +277,6 @@ function stripVariations(text: string): string {
 	return out;
 }
 
-// PGN escapes only \" and \\ inside a tag value.
 function escapeTag(value: string): string {
 	return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 }

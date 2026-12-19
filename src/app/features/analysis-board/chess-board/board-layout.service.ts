@@ -18,13 +18,11 @@ const PRIMING_PASSES = 3;
 const SETUP_BOTTOM_MARGIN = 8;
 const MAX_BOARD_WIDTH = 640;
 const MIN_USABLE_BOARD_WIDTH = 260;
-// Lower on phones so a landscape screen still fits the board and its controls.
 const MIN_MOBILE_BOARD_WIDTH = 160;
 
 const RESERVED_ICONS_HEIGHT = 92;
 const ROW_GAP = 16;
 
-// Header and page toolbar kept in view above the board on phones; 132px at the default text size.
 const MOBILE_CHROME_REM = 8.25;
 
 @Injectable()
@@ -57,7 +55,7 @@ export class BoardLayoutService implements OnDestroy {
 		this.reserveUtilities = reserveUtilities;
 
 		this.resizeObserver = new FrameResizeObserver(() => this.recompute());
-		// Observes only elements whose size changes externally, never one this loop writes.
+		// Only elements sized externally, never one this loop writes.
 		this.resizeObserver.observe(elements.shell);
 		this.paneEl = elements.shell.parentElement?.parentElement ?? undefined;
 		if (this.paneEl) {
@@ -83,12 +81,12 @@ export class BoardLayoutService implements OnDestroy {
 		const el = this.elements;
 		if (!el) return false;
 
-		// Off-screen (e.g. inactive tab) measures as zero; bail rather than write a zero layout.
+		// Off-screen measures as zero: bail rather than write a zero layout.
 		if (!el.shell.isConnected || el.shell.clientWidth === 0) return false;
 
 		let changed = false;
 
-		// Read from the stylesheet, which sizes these in rem: they grow with the browser's text size.
+		// From the stylesheet (rem): they grow with the browser's text size.
 		const shellStyle = getComputedStyle(el.shell);
 		const shellPaddingY = px(shellStyle.paddingTop) + px(shellStyle.paddingBottom);
 		const shellPaddingX = px(shellStyle.paddingLeft) + px(shellStyle.paddingRight);
@@ -99,7 +97,7 @@ export class BoardLayoutService implements OnDestroy {
 		const widthCap = el.shell.clientWidth - shellPaddingX;
 
 		if (this.viewport.isMobile()) {
-			// A fixed allowance, not the board's own offset: on the search pages it sits far down the page.
+			// Fixed, not the board's offset: on the search pages it sits far down.
 			const chrome = MOBILE_CHROME_REM * px(getComputedStyle(document.documentElement).fontSize);
 			const viewportCap = window.innerHeight - chrome - controlsHeight - columnGap;
 			const width = this.clampWidth(viewportCap, widthCap, MIN_MOBILE_BOARD_WIDTH);
@@ -134,7 +132,7 @@ export class BoardLayoutService implements OnDestroy {
 		changed = this.updateSetupAnchors(el.square, setupContentHeight) || changed;
 
 		if (changed) {
-			// Synchronous: this is a measure-write-measure loop, not a normal CD-triggered update.
+			// Synchronous: a measure-write-measure loop, not change detection.
 			this.cdr.detectChanges();
 		}
 
@@ -182,7 +180,6 @@ export class BoardLayoutService implements OnDestroy {
 			return false;
 		}
 
-		// Requires growing back past the switch width by the hysteresis margin, not just past it.
 		const shellWidth = el.shell.getBoundingClientRect().width;
 		if (this.narrowSwitchShellWidth !== null && shellWidth > this.narrowSwitchShellWidth + NARROW_HYSTERESIS_PX) {
 			this.isNarrow.set(false);

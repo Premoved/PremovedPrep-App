@@ -3,14 +3,12 @@ import { access, copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// Angular writes 3rdpartylicenses.txt beside browser/, not in it, so nothing deployed carries the
-// GPL-3.0-or-later notice Chessground requires; this copies it into the output.
+// Angular writes 3rdpartylicenses.txt beside browser/, so the GPL notices would not deploy.
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 
 async function outputDir() {
-	// The newest build, not the first by name: dist/ can hold both the site's and the desktop
-	// shell's output, and the notices must land in the one that just built.
+	// The newest build: dist/ can hold both the site's and the shell's output.
 	const projects = await readdir(DIST, { withFileTypes: true });
 	let newest = null;
 	for (const project of projects) {

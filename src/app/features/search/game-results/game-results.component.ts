@@ -48,10 +48,10 @@ const DEFAULT_PREVIEW_PX = 380;
 const HANDLE_MARGIN_PX = 24;
 const LIST_GUTTER_PX = 20;
 
-// Clears the horizontal scrollbar, which overlaps the list's last visible pixels.
+// Clears the horizontal scrollbar, which overlaps the list's last pixels.
 const ROW_CLEARANCE_PX = 24;
 
-// Matches the preview-sheet-up keyframe duration in the stylesheet.
+// Matches the preview-sheet-up animation in the stylesheet.
 const SHEET_ENTER_MS = 240;
 
 @Component({
@@ -115,7 +115,7 @@ export class GameResultsComponent {
 	onSheetPointerMove(event: PointerEvent): void {
 		if (this.sheetDragFrom === null || event.pointerId !== this.sheetPointerId) return;
 
-		// No pointerup arrived (e.g. released outside the window); end the drag here.
+		// No pointerup (released outside the window): end the drag here.
 		if (event.pointerType === 'mouse' && event.buttons === 0) {
 			this.onSheetPointerUp();
 			return;
@@ -339,7 +339,6 @@ export class GameResultsComponent {
 	readonly handleOffset = signal<number | null>(null);
 	readonly handleActive = signal(false);
 
-	// On mobile the preview is a full-screen sheet; reserving its desktop width overflows the page.
 	readonly listGutterRight = computed(() =>
 		this.selectedId() !== null && !this.viewport.isMobile() ? this.previewWidth() + LIST_GUTTER_PX : LIST_GUTTER_PX,
 	);

@@ -1,7 +1,4 @@
-/**
- * The small part of Markdown that THIRD-PARTY.md uses: headings, paragraphs, lists, tables, and inline
- * code, bold and links. Parsed into data the template draws, so nothing from the file is inserted as HTML.
- */
+/** The small part of Markdown that THIRD-PARTY.md uses. */
 
 export interface Span {
 	readonly text: string;
@@ -74,7 +71,6 @@ export function parseNotices(text: string): readonly Block[] {
 			continue;
 		}
 
-		// A paragraph runs until a blank line or the start of another block; wrapped lines join with a space.
 		const parts: string[] = [];
 		while (at < lines.length) {
 			const next = lines[at].trim();
@@ -95,7 +91,6 @@ function cells(line: string): string[] {
 	return inner.split('|').map((cell) => cell.trim());
 }
 
-// `code`, **bold**, [text](url) and <https://autolink>; anything else is plain text.
 const INLINE = /`([^`]+)`|\*\*(.+?)\*\*|\[([^\]]+)\]\(([^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g;
 
 function inline(text: string): Span[] {
@@ -123,7 +118,7 @@ function inline(text: string): Span[] {
 	return spans;
 }
 
-// Only web links become links; a relative path in the file (a repository path) stays text.
+// Only web links become links; a repository path stays text.
 function safeHref(url: string): string | undefined {
 	return /^https?:\/\//i.test(url) ? url : undefined;
 }

@@ -1,7 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { LAST_RESORT, SIGN_IN_REQUIRED } from '../interceptors/error.interceptor';
 
-// warning: something to know that is not a failure (orange), such as the connection dropping.
 export type NoticeKind = 'error' | 'warning' | 'info';
 
 export interface NoticeAction {
@@ -42,7 +41,6 @@ export class NotificationService {
 		this.push('warning', message, ERROR_MS);
 	}
 
-	/** Keyed so a repeat call replaces rather than stacks. Dismissed, it stays away unless `insist`. */
 	sticky(key: string, kind: NoticeKind, message: string, action?: NoticeAction, insist = false): void {
 		const existing = this.stickyIds.get(key);
 		const current = existing === undefined ? undefined : this.items().find((notice) => notice.id === existing);
@@ -81,11 +79,10 @@ export class NotificationService {
 		}
 
 		const id = this.nextId++;
-		// Matched on text rather than passed by each of the dozens of 401 call sites.
+		// Matched on text rather than passed by dozens of 401 call sites.
 		const action = text === SIGN_IN_REQUIRED ? SIGN_IN : undefined;
 		this.items.update((list) => [...list, { id, kind, message: text, action }]);
 
-		// No NgZone: the app is zoneless, so the signal write above is what schedules the re-render.
 		setTimeout(() => this.dismiss(id), timeoutMs);
 	}
 }

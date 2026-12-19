@@ -2,10 +2,6 @@ import { Injectable, signal } from '@angular/core';
 
 const LATER_KEY = 'premovedprep.unlock.later';
 
-/**
- * The unlock bar's state, shared by the bar and the menu's "Unlock as …" button. "Not now" hides the
- * bar for this tab; the menu's button brings it back, open.
- */
 @Injectable({ providedIn: 'root' })
 export class UnlockPrompt {
 	private readonly later = signal(readLater());

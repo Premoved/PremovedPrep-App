@@ -58,7 +58,6 @@ export interface SavedEntry {
 
 export interface Destination {
 	readonly where: 'cloud' | 'local';
-	// Cloud collection id, or the local file's own id.
 	readonly id: number | string;
 	readonly name: string;
 	readonly icon: string;
@@ -75,9 +74,7 @@ const RESULTS: readonly string[] = ['1-0', '1/2-1/2', '0-1', '*'];
 
 interface TimeControlChoice {
 	readonly name: string;
-	/** The PGN TimeControl it stands for; null for a name that cannot be read as one. */
 	readonly pgn: string | null;
-	// Saved by the user rather than one of FIDE's, which is what the marker in the list means.
 	readonly mine: boolean;
 }
 
@@ -131,15 +128,12 @@ export class GameFileDialogComponent {
 
 	readonly tcOpen = signal(false);
 
-	// True while a time control the list does not hold is being typed.
 	readonly tcOther = signal(false);
 
-	// What is typed in Custom…, kept apart from the game data until it is committed.
 	readonly tcTyped = signal('');
 
 	readonly typedPgn = computed(() => parseTimeControl(this.tcTyped()));
 
-	// FIDE's own time controls by category, then the ones the user saved.
 	readonly timeControlGroups = computed<readonly TimeControlGroup[]>(() => {
 		const groups: TimeControlGroup[] = TIME_CONTROL_CATEGORIES.map((category) => ({
 			label: category,
@@ -156,7 +150,6 @@ export class GameFileDialogComponent {
 		return groups;
 	});
 
-	// The game's own name for its time control, or the reading of its TimeControl.
 	readonly timeControlShown = computed(
 		() => timeControlLabel(this.draft()['timeControlName'], this.draft()['timeControl']) ?? '',
 	);
@@ -175,7 +168,6 @@ export class GameFileDialogComponent {
 
 	readonly hasLocal = computed(() => this.bridge.embedded());
 
-	// Signed out, only this computer is left to save to.
 	readonly hasCloud = computed(() => this.auth.isLoggedIn());
 
 	readonly creatingFolder = signal(false);
@@ -186,7 +178,6 @@ export class GameFileDialogComponent {
 	readonly itemType = signal<ItemType>(this.defaultTypeFor('LIBRARY'));
 	readonly types = computed(() => ITEM_TYPES_BY_KIND[this.kind()]);
 
-	// The same fields for every type: choosing a type changes what the entry does, not what it holds.
 	readonly draft = signal<Draft>(this.draftOf(this.tree.headers()));
 
 	readonly path = computed(() => {
@@ -222,8 +213,7 @@ export class GameFileDialogComponent {
 		this.load();
 		this.timeControlStore.refresh();
 
-		// Effect, not a direct read: Angular writes inputs after construction, so openItemId()
-		// would read null if read from the constructor body.
+		// Effect: inputs are set after construction, so the constructor would read null.
 		let located: number | null = null;
 		effect(() => {
 			const itemId = this.openItemId();
@@ -326,8 +316,7 @@ export class GameFileDialogComponent {
 		this.tcTyped.set((event.target as HTMLInputElement).value);
 	}
 
-	// Never an error: a name that cannot be read as a time control is kept as written, and the
-	// TimeControl tag is left out rather than guessed.
+	// An unreadable name is kept as written; TimeControl is left out, not guessed.
 	commitTimeControl(): void {
 		if (!this.tcOther()) {
 			return;
@@ -412,7 +401,7 @@ export class GameFileDialogComponent {
 			black: draft['second'] ?? '',
 		};
 
-		// Roster first, edited fields on top: preserves tags the form doesn't expose (e.g. Termination).
+		// Roster first, edited fields on top: keeps tags the form does not show (Termination).
 		const merged: Record<string, string> = { ...this.rosterOf(this.tree.headers()), ...edited };
 		const headers: Record<string, string> = {};
 		for (const [key, value] of Object.entries(merged)) {
@@ -422,7 +411,7 @@ export class GameFileDialogComponent {
 			}
 		}
 
-		// rosterOf only copies string values; variant/extra are objects and must be carried by hand.
+		// rosterOf copies only strings; variant/extra are carried by hand.
 		const current = this.tree.headers();
 		return { ...(headers as GameHeaders), variant: current.variant, extra: current.extra };
 	}
@@ -491,8 +480,7 @@ export class GameFileDialogComponent {
 					this.restoreSelection();
 				},
 				error: (err: Error) => {
-					// No notification: this dialog is saving locally, so a cloud-list failure
-					// isn't a failure of what the user is actually doing.
+					// No notification: the save is local; a cloud-list failure is not its failure.
 					this.loading.set(false);
 					this.cloudFolders.set([]);
 					this.cloudFailure.set(isOffline(err) ? CLOUD_UNREACHABLE : err.message);
@@ -617,8 +605,7 @@ export class GameFileDialogComponent {
 		this.saving.set(true);
 
 		if (destination.where === 'local') {
-			// The type travels in the file's own tag; one carried over from where the game was opened
-			// would otherwise win over the type just chosen.
+			// Otherwise the type tag from where the game was opened wins over the chosen one.
 			void this.writeLocally(destination, withTag(this.pgn(headers), TYPE_TAG, this.itemType()));
 			return;
 		}

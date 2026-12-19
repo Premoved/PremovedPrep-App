@@ -2,10 +2,7 @@ import { Observable } from 'rxjs';
 import { AdvancedReport } from '../models/report.model';
 import { ReportAnswer, ReportInput, buildReport } from './report-build';
 
-/**
- * Builds the report in a Web Worker so the page keeps responding; in place where there are no
- * workers (tests) or one cannot be used. Unsubscribing before the answer stops the build.
- */
+/** In a Web Worker so the page responds; in place where workers are unavailable (tests). */
 export function buildReportOffThread(input: ReportInput): Observable<AdvancedReport> {
 	return new Observable<AdvancedReport>((subscriber) => {
 		const inPlace = (): void => {
@@ -39,7 +36,7 @@ export function buildReportOffThread(input: ReportInput): Observable<AdvancedRep
 				subscriber.error(new Error(data.message));
 			}
 		};
-		// Only a worker that could not start gets here: build errors come back as a message.
+		// Only a worker that failed to start: build errors arrive as messages.
 		worker.onerror = (event) => {
 			event.preventDefault();
 			worker.terminate();

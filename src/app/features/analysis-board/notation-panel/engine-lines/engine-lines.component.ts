@@ -9,15 +9,12 @@ interface RenderedLine {
 	readonly multipv: number;
 	readonly score: string;
 	readonly moves: string;
-	/** The same moves one by one (a move number stays with its move). */
 	readonly tokens: readonly string[];
 	readonly decisive: boolean;
 	readonly firstMove: UciMove | null;
-	/** The moves shown: the ones Add line writes into the move tree and Follow line steps through. */
 	readonly shown: readonly UciMove[];
 }
 
-/** An engine line's moves, to write into the move tree. */
 export type LineRequest = readonly UciMove[];
 
 interface LineMenu {
@@ -48,7 +45,6 @@ export class EngineLinesComponent {
 	readonly menu = signal<LineMenu | null>(null);
 
 	readonly lines = computed<readonly RenderedLine[]>(() => {
-		// The position the engine searched, not wherever the tree happens to be.
 		const fen = this.engine.positionFen();
 		const turn = activeColor(fen);
 
@@ -66,7 +62,6 @@ export class EngineLinesComponent {
 		}));
 	});
 
-	// A click plays the line's first move; Alt+click writes the whole line into the move tree.
 	onClick(line: RenderedLine, event: MouseEvent): void {
 		if (event.altKey) {
 			event.preventDefault();
@@ -77,7 +72,7 @@ export class EngineLinesComponent {
 	}
 
 	openMenu(line: RenderedLine, event: MouseEvent): void {
-		// stopPropagation keeps the document handler below from closing it at once.
+		// Otherwise the document handler below closes it at once.
 		event.preventDefault();
 		event.stopPropagation();
 		if (line.shown.length === 0) {

@@ -17,7 +17,7 @@ export interface DesktopApi {
 	readonly arch: string;
 	readonly titleBarHeight: number;
 	setTitleBarColors(color: string, symbolColor: string): Promise<boolean>;
-	// Answers one of the shell's questions, the opposite direction from `bridge`. Returned fn forgets the answer.
+	// Answers a shell question (the reverse of `bridge`); the returned fn forgets the answer.
 	onAsk(question: string, answer: () => unknown): () => void;
 	readonly bridge: LocalBridge;
 }

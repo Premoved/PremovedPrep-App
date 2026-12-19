@@ -56,8 +56,7 @@ export class EngineStore {
 	private readonly concurrency = inject(EngineConcurrencyStore);
 	private readonly profile = inject(EngineProfileStore);
 
-	// Effects below run against this, not the default injector: a view effect stops when its
-	// tab is a detached (off-screen) view, which would silently pause the engine process.
+	// Not the view injector: a detached tab's view effect would silently pause the engine.
 	private readonly environment = inject(EnvironmentInjector);
 
 	private readonly _localEngineId = signal<number | null>(null);
@@ -124,14 +123,12 @@ export class EngineStore {
 		return this.bridge.engines().find((card) => card.id === id) ?? null;
 	});
 
-	// Counts itself even before starting: the thread/hash advice must be right before enabling.
 	private readonly boards = computed(() => this.load.running() + (this._running() ? 0 : 1));
 
 	readonly maxThreads = computed(() => {
 		const local = this.localEngine();
 		if (local) {
-			// The engine's own maximum (1024 for Stockfish) is for any machine; more threads than cores
-			// only slow the search and can run the device out of memory.
+			// More threads than cores only slow the search and can exhaust memory.
 			const cores = this.capabilities.cores;
 			return local.threads ? Math.max(1, Math.min(local.maxThreads ?? cores, cores)) : 1;
 		}
@@ -166,8 +163,6 @@ export class EngineStore {
 	private session: UciSession | null = null;
 
 	constructor() {
-		// Adopts the default engine once; a board already settled on one is never overruled
-		// by the default changing later.
 		const adoption = effect(
 			() => {
 				const fallback = this.agentSelection.defaultEngine();
@@ -189,14 +184,12 @@ export class EngineStore {
 
 		const run = effect(
 			() => {
-				// Read first and alone: with the engine off, nothing else is a reason to react,
-				// and tracking the position would rebuild this effect on every move.
+				// Read alone first: tracking the position rebuilds the effect on each move.
 				if (!this._enabled()) {
 					untracked(() => this.shutDown());
 					return;
 				}
 
-				// Hidden tab, and this machine analyses one board at a time.
 				if (this._hidden() && !this.concurrency.enabled()) {
 					untracked(() => this.shutDown());
 					return;
@@ -212,7 +205,7 @@ export class EngineStore {
 			{ injector: this.environment },
 		);
 
-		// Root effects outlive the component; without this a closed board's engine keeps running.
+		// Root effects outlive the component: a closed board's engine would keep running.
 		this.destroyRef.onDestroy(() => {
 			adoption.destroy();
 			run.destroy();
@@ -221,12 +214,10 @@ export class EngineStore {
 	}
 
 	setEnabled(enabled: boolean): void {
-		// The hidden solution must never reach the engine, whichever caller asks to enable it.
 		if (enabled && this.solutionHidden()) return;
 		this._enabled.set(enabled);
 	}
 
-	// Leaves the enabled switch alone; only pauses the process while the tab is off screen.
 	setHidden(hidden: boolean): void {
 		this._hidden.set(hidden);
 	}
@@ -279,7 +270,7 @@ export class EngineStore {
 		card: LocalEngineCard | null,
 	): void {
 		if (this.transport && this.loadedKey === this.keyFor(definition, settings)) {
-			// Same search already running: the effect re-runs (e.g. tab visibility) and must not restart it.
+			// The effect re-runs (tab visibility) and must not restart the same search.
 			if (this.searching === this.requestFor(fen, settings)) {
 				return;
 			}
@@ -298,8 +289,6 @@ export class EngineStore {
 			this._error.set(this.withEngineOutput(message));
 		};
 
-		// Only reachable while the adoption effect is still re-selecting a default;
-		// it resolves again on the next tick once the card arrives.
 		if (!card) {
 			this.shutDown();
 			return;
@@ -351,7 +340,6 @@ export class EngineStore {
 		this._depth.set(0);
 		this._status.set('searching');
 
-		// Infinity is a legal setting: search until something else stops it.
 		const seconds = this._settings().searchSeconds;
 		this.session.search(fen, Number.isFinite(seconds) ? seconds * 1000 : null);
 	}
@@ -409,7 +397,6 @@ function arrowFor(line: EngineLine, rank: number): DrawShape {
 	return {
 		orig: (move?.from ?? 'a1') as Key,
 		dest: (move?.to ?? 'a1') as Key,
-		// A brush of the engine's own, registered in ChessBoardComponent.
 		brush: 'engine',
 		modifiers: { lineWidth: ARROW_WIDTHS[Math.min(rank, ARROW_WIDTHS.length - 1)] },
 	};

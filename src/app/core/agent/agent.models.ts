@@ -33,37 +33,30 @@ export interface LocalDatabaseCard {
 	readonly games: number;
 	readonly positions: number;
 	readonly maxPly: number;
-	/** The database's own file; its games are kept in it, so the PGNs it was made from are not needed. */
 	readonly location: string;
-	/** Size on disk of that file. */
 	readonly bytes: number;
-	/** Size of the PGNs it was read from. */
 	readonly pgnBytes?: number;
 	readonly ready: boolean;
 	readonly stale: boolean;
 	readonly paused: boolean;
-	// Why the last run ended without finishing, one readable line; null when it finished or is running.
 	readonly failure?: string | null;
 	readonly updatedAt: string;
 	readonly running?: boolean;
-	// Last progress reported for this job; kept in the bridge so a page opened later still sees it.
+	// Kept in the bridge so a page opened later still sees it.
 	readonly progress?: Omit<LocalIndexProgress, 'databaseId'> | null;
 }
 
-/** The positions of a search database, built from its games: Opening tree and Games list read them. */
 export interface LocalPositionsCard {
 	readonly id: number;
-	/** The search database they were built from, whose name they carry. */
 	readonly databaseId: number;
 	readonly name: string;
 	readonly location: string;
-	/** Kept in the search database's own file (indexed before the two were apart): no size of its own. */
+	/** Inside the search database's file (indexed before the split): no size of its own. */
 	readonly combined: boolean;
 	readonly bytes: number | null;
 	readonly positions: number;
-	/** Games added to the search database since the positions were last counted. */
 	readonly newGames: number;
-	/** Games of the search database were read again: Update counts every game from the start. */
+	/** The games were read again: Update recounts from the start. */
 	readonly outdated: boolean;
 	readonly ready: boolean;
 	readonly paused: boolean;
@@ -73,12 +66,10 @@ export interface LocalPositionsCard {
 	readonly updatedAt: string;
 }
 
-/** A search database positions can be built from, with the room they would take. */
 export interface LocalPositionsCandidate {
 	readonly databaseId: number;
 	readonly name: string;
 	readonly needed: number;
-	/** False while it is still being indexed or copied. */
 	readonly available: boolean;
 }
 
@@ -89,24 +80,19 @@ export interface LocalPositionsCandidates {
 
 export interface LocalIndexFailure {
 	readonly databaseId: number;
-	// Null only for an event from a shell older than the page.
+	// Null only from a shell older than the page.
 	readonly name: string | null;
 	readonly message: string;
 }
 
 export interface LocalIndexProgress {
-	// The search database's id, or the positions' id while they are counted.
 	readonly databaseId: number;
-	// reading: a search database reads its PGNs. preparing: its sort indexes and name list. counting: positions
-	// being counted. compacting: positions taken out of a search database's file. exporting, importing: the
-	// file Export or Import copies. converting: no longer sent, kept for a page older than the shell.
 	readonly stage: 'reading' | 'converting' | 'counting' | 'preparing' | 'compacting' | 'exporting' | 'importing';
 	readonly done: number;
 	readonly total: number;
-	// Estimated seconds left for the whole run as of `at` (ms since epoch); null until there is enough to go on.
+	// Seconds left as of `at` (ms since epoch); null until there is enough data.
 	readonly secondsLeft?: number | null;
 	readonly at?: number;
-	// Set while the disk has little more room than the run still needs.
 	readonly space?: { readonly needed: number; readonly free: number } | null;
 }
 
@@ -144,7 +130,6 @@ export interface LocalFolderCollection {
 	readonly cloudId: number | null;
 	readonly icon: string;
 	readonly syncedDigest?: string | null;
-	/** Place in the shelf's custom order; null until the user has dragged the shelf into one. */
 	readonly sortOrder?: number | null;
 }
 
@@ -181,7 +166,7 @@ export interface LocalOpenEntry {
 	readonly itemType: ItemType;
 }
 
-// SUPERSEDED: a newer request on the same channel replaced it. TIMEOUT: stopped after the shell's time limit.
+// SUPERSEDED: replaced by a newer request on the same channel. TIMEOUT: the shell's time limit.
 export type AgentErrorCode =
 	| 'UNAUTHORIZED'
 	| 'UNKNOWN_METHOD'
@@ -190,7 +175,6 @@ export type AgentErrorCode =
 	| 'FAILED'
 	| 'SUPERSEDED'
 	| 'TIMEOUT'
-	// An imported database made by a newer version of the application.
 	| 'NEWER_VERSION';
 
 export class AgentError extends Error {

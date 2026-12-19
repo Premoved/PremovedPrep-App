@@ -8,7 +8,7 @@ import { writePayload } from '../services/item-payload';
 import { withLegacyNames } from '../chess/pgn-metadata';
 import { ItemType } from '../models/collection.model';
 
-// Client-side, once, after a legacy sign-in: only the browser has the password to derive the key.
+// Client-side: only the browser has the password to derive the key.
 @Injectable({ providedIn: 'root' })
 export class VaultMigrationService {
 	private readonly http = inject(HttpClient);
@@ -37,14 +37,13 @@ export class VaultMigrationService {
 			await this.vault.adoptCreated(created, derived.vaultKey, userId);
 			await this.sealEverything();
 		} catch (error) {
-			// Reported and swallowed: the person is signed in regardless, and migration retries next time.
+			// Swallowed: the user is signed in regardless, and migration retries next time.
 			this._remaining.set(null);
 			console.error('This account could not be moved to encrypted storage; it will be retried', error);
 		}
 	}
 
-	// A page at a time, not the whole account, since this runs while someone is waiting to use the
-	// application and an account may hold megabytes of PGN.
+	// A page at a time: someone is waiting and an account may hold megabytes of PGN.
 	async sealEverything(): Promise<void> {
 		for (;;) {
 			const batch = await this.fetchBatch();
@@ -76,7 +75,7 @@ export class VaultMigrationService {
 			const after = await this.postBatch(items, collections);
 			this._remaining.set(after.remaining);
 
-			// No progress: stop rather than ask for the same unsealable page forever.
+			// No progress: stop rather than fetch the same page forever.
 			if (after.remaining >= batch.remaining && (after.items.length > 0 || after.collections.length > 0)) {
 				this._remaining.set(null);
 				throw new Error('Some entries could not be moved to encrypted storage');
@@ -98,7 +97,7 @@ export class VaultMigrationService {
 	}
 }
 
-// The only place this API returns a readable PGN: legacy plaintext being carried into encrypted storage.
+// The only readable PGN this API returns: legacy plaintext being encrypted.
 interface MigrationBatch {
 	readonly remaining: number;
 	readonly collections: readonly { id: number; name: string }[];

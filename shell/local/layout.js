@@ -10,14 +10,13 @@ const heapOf = (bucket) => `posh_${hex(bucket)}`;
 const positionsOf = (bucket) => `pos_${hex(bucket)}`;
 const treeOf = (bucket) => `tree_${hex(bucket)}`;
 
-/** Excludes move counters, so any order to the same position shares a key; changing it invalidates every index. */
+/** Excludes move counters; changing it invalidates every index. */
 function keyOf(fen) {
 	const fields = fen.trim().split(/\s+/).slice(0, 4).join(' ');
 	return crypto.createHash('sha1').update(fields).digest().subarray(0, 12);
 }
 
 // The first five serve player lookups and date bounds; the rest let a sorted page stop early.
-// The FIDE id ones hold only the games that carry an id: an archive without any costs nothing.
 const GAME_INDEXES = [
 	['game_white_key', 'game (whiteKey)'],
 	['game_black_key', 'game (blackKey)'],
@@ -39,8 +38,7 @@ const GAME_INDEXES = [
 const LABEL_PLAYER = 0;
 const LABEL_EVENT = 1;
 
-// Distinct player names and events, so a name typed in part is matched against a few hundred
-// thousand labels instead of every game. fold is the name as it is searched: see fold().
+// Distinct names and events: a partial name scans a few hundred thousand labels, not every game.
 const LABEL_SCHEMA = `
 CREATE TABLE IF NOT EXISTS label (
 	id INTEGER PRIMARY KEY,
@@ -57,12 +55,11 @@ const LABEL_TEXT = `CREATE VIRTUAL TABLE IF NOT EXISTS label_text USING fts5(fol
 
 const META_SCHEMA = `CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID`;
 
-// Raised when the label tables change shape: an index with another value has its name list built again.
+// Raised when the label tables change shape: the name list is then rebuilt.
 const LABEL_LAYOUT = 2;
 
 const FOLDED = { ø: 'o', ł: 'l', đ: 'd', ð: 'd', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i', þ: 'th' };
 
-/** Lower case, without diacritics: "Öztürk" and "ozturk" fold to the same text. */
 function fold(text) {
 	return text
 		.normalize('NFD')
@@ -71,12 +68,7 @@ function fold(text) {
 		.replace(/[øłđðßæœıþ]/g, (letter) => FOLDED[letter]);
 }
 
-/**
- * The folded, order-independent form of a player's name, so a player is found by identity rather
- * than by spelling: "Carlsen, Magnus" and "Magnus Carlsen" both give "carlsen|magnus". Words of
- * one or two letters are left out, initials among them. Must stay exactly PlayerNameKey.of on the
- * server: the keys a search is given come from the server's player table and the two have to meet.
- */
+/** Order-independent: "Carlsen, Magnus" and "Magnus Carlsen" give the same key. */
 function nameKey(raw) {
 	if (!raw || raw.trim().length === 0) {
 		return '';
@@ -95,7 +87,7 @@ function nameKey(raw) {
 	return words.filter((word, at) => at === 0 || words[at - 1] !== word).join('|');
 }
 
-/** A WhiteFideId or BlackFideId tag as the id it names; null when absent, 0 or not a number, as on the server. */
+/** Null when absent, 0 or not a number, as on the server. */
 function fideIdOf(value) {
 	if (typeof value !== 'string' || !/^\s*[+-]?\d+\s*$/.test(value)) {
 		return null;
@@ -104,15 +96,13 @@ function fideIdOf(value) {
 	return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-// The text of every game, compressed, so the database needs nothing but its own file once a PGN is
-// imported. One table apart from game: scans of game stay as fast as without it.
+// Its own table, so scans of game stay as fast as without texts.
 const TEXT_SCHEMA = `CREATE TABLE IF NOT EXISTS gametext (id INTEGER PRIMARY KEY, body BLOB NOT NULL)`;
 
-// First byte of every body. A new format gets a new number; old bodies stay readable.
+// A new format gets a new first byte; old bodies stay readable.
 const TEXT_DEFLATE_1 = 1;
 
-// Primes the compressor with what every game shares, which plain deflate cannot learn from one
-// short game. Never edited: bodies written with it are read with it. Later text compresses best.
+// Primes the compressor with what every game shares. Never edited: old bodies need it.
 const TEXT_DICTIONARY_1 = Buffer.from(
 	[
 		'[Annotator "',
@@ -152,7 +142,6 @@ const TEXT_DICTIONARY_1 = Buffer.from(
 	'utf8',
 );
 
-/** A game's text as stored in gametext.body. */
 function packText(text) {
 	const packed = zlib.deflateRawSync(Buffer.from(text, 'utf8'), { dictionary: TEXT_DICTIONARY_1 });
 	const body = Buffer.allocUnsafe(packed.length + 1);

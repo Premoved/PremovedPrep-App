@@ -19,7 +19,6 @@ export const SEARCH_WINDOW_MS = 20_000;
 
 let channels = 0;
 
-/** A channel for local queries that replace each other: a newer one cancels an older one still running. */
 export function queryChannel(kind: string): string {
 	return `${kind}:${++channels}`;
 }
@@ -54,13 +53,11 @@ export class AgentBridgeService {
 
 	readonly indexing = this._indexing.asReadonly();
 
-	// The last indexing run that ended without finishing. The card keeps its own reason too, but a
-	// database that indexed nothing at all is removed, and this is then the only trace of why.
+	// A database that indexed nothing is removed: this is then the only trace of why.
 	readonly indexFailure = this._indexFailure.asReadonly();
 
 	readonly connected = computed(() => this._state() === 'connected');
 
-	// True when this is the desktop application rather than a page in a browser.
 	readonly embedded = computed(() => this.bridge !== null);
 
 	constructor() {

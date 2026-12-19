@@ -81,7 +81,7 @@ export class LocalShelfService {
 		}
 	}
 
-	// Throws on failure, unlike details(): an empty read must not sync as an empty collection.
+	// Throws, unlike details(): an empty read must not sync as an empty collection.
 	async detailsOrFail(collectionId: string): Promise<readonly LocalFolderEntryDetail[]> {
 		return this.bridge.request<LocalFolderEntryDetail[]>('folder.details', { collectionId });
 	}
@@ -106,9 +106,7 @@ export class LocalShelfService {
 		return { ...tree, localCollectionId: collectionId };
 	}
 
-	// ids are negative, unique across files; must never collide with a cloud id (never negative).
-	// Each file gets a negative collection id, and each trunk a negative item id, so neither can be
-	// mistaken for a cloud row; `entries` maps a trunk back to its place in the file, which is how it opens.
+	// Negative ids, unique across files: never mistaken for a cloud id.
 	async trunks(color: RepertoireColor, cloudIds: ReadonlySet<number>): Promise<LocalTrunks> {
 		const files = (await this.shelf('REPERTOIRE', color)).filter(
 			(file) => file.cloudId === null || !cloudIds.has(file.cloudId),
@@ -147,7 +145,6 @@ export class LocalShelfService {
 		return this.bridge.request<{ id: string; name: string }>('folder.adopt', { ...params });
 	}
 
-	/** The shelf's custom order, first to last. */
 	async setOrder(ids: readonly string[]): Promise<void> {
 		await this.bridge.request<boolean>('folder.order', { ids });
 	}
@@ -182,7 +179,6 @@ export class LocalShelfService {
 		return result;
 	}
 
-	// Several entries of one file in one rewrite; with `expected`, only those still matching their copied PGN.
 	async removeEntries(
 		ids: readonly string[],
 		expected?: readonly string[],
@@ -195,7 +191,7 @@ export class LocalShelfService {
 		return result;
 	}
 
-	// No changes.local(): this is the mirror's own write, and notifying it would be a no-op diff.
+	// No changes.local(): this is the mirror's own write.
 	async write(collectionId: string, pgn: string): Promise<void> {
 		await this.bridge.request<boolean>('folder.write', { collectionId, pgn });
 	}
@@ -220,11 +216,9 @@ export class LocalShelfService {
 export interface LocalTrunks {
 	readonly trunks: ItemDetail[];
 	readonly collections: Map<number, { name: string; icon: string }>;
-	/** Trunk id to the entry id ("<file>#<index>") that opens it. */
 	readonly entries: Map<number, string>;
 }
 
-// id is the entry's position in the file; the linker only needs ids distinct within one file.
 function asItemDetail(entry: LocalFolderEntryDetail, at: number): ItemDetail {
 	return {
 		id: at,

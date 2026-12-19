@@ -9,7 +9,7 @@ function version() {
 	return arg ? arg.slice(VERSION_FLAG.length) : null;
 }
 
-// Handlers are held here, not exposed via raw ipcRenderer, so the page can't listen to other channels.
+// Handlers held here, not raw ipcRenderer, so the page can't listen to other channels.
 const listeners = new Map();
 
 ipcRenderer.on('premoved:bridge:event', (_event, frame) => {

@@ -1,8 +1,6 @@
 import { ValidatedField } from './validation-message';
 
-// One bubble on screen at a time, drawn by the application rather than the browser so it looks and
-// reads the same everywhere. Shaped after Chrome's: a box under the field, a caret pointing at it,
-// an orange mark. Styles are global (.validation-bubble in styles.css) because it lives on <body>.
+/** Drawn by the app, not the browser, so it looks the same everywhere; one at a time. */
 
 const GAP_PX = 8;
 const EDGE_PX = 8;
@@ -49,7 +47,6 @@ export function showValidationBubble(field: ValidatedField, message: string): vo
 		if (event.key === 'Escape') hideValidationBubble();
 	};
 	const onInput = () => hideValidationBubble();
-	// Long enough to read twice; as Chrome's, it does not stay up indefinitely.
 	const timer = setTimeout(hideValidationBubble, Math.min(10_000, Math.max(5_000, message.length * 90)));
 
 	window.addEventListener('scroll', place, { capture: true, passive: true });
@@ -88,8 +85,7 @@ export function hideValidationBubble(): void {
 	field.removeAttribute('aria-invalid');
 }
 
-// Hides the bubble only if it belongs to a field inside `container`: a form being destroyed must not
-// close a bubble another form has just opened.
+// Only within `container`: a destroyed form must not close another form's bubble.
 export function hideValidationBubbleWithin(container: Element): void {
 	if (shown && container.contains(shown.field)) hideValidationBubble();
 }
@@ -102,7 +98,6 @@ function position(field: ValidatedField, node: HTMLDivElement): void {
 	const width = viewport?.width ?? window.innerWidth;
 	const height = viewport?.height ?? window.innerHeight;
 
-	// A field scrolled out of view has nothing to point at.
 	if (rect.bottom < top || rect.top > top + height || rect.width === 0) {
 		hideValidationBubble();
 		return;

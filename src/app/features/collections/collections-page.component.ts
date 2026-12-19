@@ -43,7 +43,6 @@ import { FormValidationDirective } from '../../shared/form-validation/form-valid
 
 interface Editor {
 	readonly editing: CollectionSummary | null;
-	// Set instead of `editing` when the collection being edited is a local file, not a server row.
 	readonly localEditing: LocalFolderCollection | null;
 	readonly name: string;
 	readonly icon: CollectionIcon;
@@ -62,7 +61,6 @@ interface CollectionCard {
 
 type SortMode = 'manual' | 'alpha-asc' | 'alpha-desc';
 
-/** Each shelf keeps its own order: the cloud's (saved on the server) and this computer's (in the sidecars). */
 export type Shelf = 'cloud' | 'local';
 
 type ShelfSource = 'all' | 'cloud' | 'local';
@@ -74,10 +72,8 @@ interface LocalCard {
 
 const MENU_FOOTPRINT = { width: 208, height: 132 };
 
-// Up to four entries (rename, copy, the two removals), against the cloud menu's two.
 const LOCAL_MENU_FOOTPRINT = { width: 208, height: 176 };
 
-// Said in place of whatever the request failed with, when the reason is that there is no network.
 const CANNOT_PUSH_OFFLINE = 'No internet connection. Cannot push to cloud.';
 
 const CLOUD_UNREACHABLE = 'Cloud collections not reachable. Check your internet connection.';
@@ -121,7 +117,7 @@ export class CollectionsPageComponent {
 	readonly kind = input.required<CollectionKind>();
 	readonly title = input('Collections');
 	readonly description = input('');
-	/** ?side=b in the address: the Black repertoire, so Back (in a collection, or the browser's) returns to it. */
+	/** ?side=b: the Black repertoire, so Back returns to it. */
 	readonly side = input<string | undefined>();
 
 	readonly icons = COLLECTION_ICONS;
@@ -132,7 +128,6 @@ export class CollectionsPageComponent {
 	readonly error = signal<string | null>(null);
 
 	readonly selectedIds = signal<ReadonlySet<number>>(new Set());
-	// Files on this computer, picked alongside (or instead of) the cloud collections.
 	readonly selectedLocalIds = signal<ReadonlySet<string>>(new Set());
 
 	readonly selectionCount = computed(() => this.selectedIds().size + this.selectedLocalIds().size);
@@ -140,7 +135,6 @@ export class CollectionsPageComponent {
 
 	readonly countSuffix = computed(() => (this.selectionCount() > 1 ? ` (${this.selectionCount()})` : ''));
 
-	// Both shelves go into one zip; a synced collection once, as its file on this device.
 	readonly exportSuffix = computed(() => this.countSuffix());
 
 	readonly pasteSuffix = computed(() => {
@@ -160,14 +154,12 @@ export class CollectionsPageComponent {
 
 	readonly account = computed(() => this.auth.currentUser());
 
-	// The account's allowance, so somebody can see what is left before deciding what to keep where.
 	readonly storage = signal<StorageUsage | null>(null);
 
-	// True once a cloud list has actually arrived, which is what makes a missing id mean "deleted".
+	// Only an arrived cloud list makes a missing id mean "deleted".
 	private readonly cloudLoaded = signal(false);
 
-	// Which cloud collections have a local copy, read from the sidecar beside each file; the
-	// server knows nothing about this pairing.
+	// Pairings live only in the sidecars; the server knows nothing about them.
 	private readonly localByCloudId = computed(() => {
 		const pairs = new Map<number, LocalFolderCollection>();
 		for (const collection of this.localCollections()) {
@@ -193,7 +185,6 @@ export class CollectionsPageComponent {
 
 	readonly localFolderPath = computed(() => this.bridge.backup()?.root ?? null);
 
-	// Signed out, the application still has its shelf on this computer; only a page without one needs an account.
 	readonly canUse = computed(() => this.auth.isLoggedIn() || this.bridge.embedded());
 
 	readonly showCloud = computed(() => this.auth.isLoggedIn() && (!this.canFilterSource() || this.source() !== 'local'));
@@ -270,7 +261,6 @@ export class CollectionsPageComponent {
 			void this.loadLocal(kind, kind === 'REPERTOIRE' ? color : null, connected);
 		});
 
-		// A copy the mirror rewrote changes what both lists show: counts, sizes, dates.
 		let seen = this.mirror.revision();
 		effect(() => {
 			const revision = this.mirror.revision();
@@ -294,8 +284,7 @@ export class CollectionsPageComponent {
 				this.loadStorage();
 			},
 			error: (err: Error) => {
-				// Only the cloud shelf failed; collections on this computer are read over no
-				// network at all, so they stay usable.
+				// Only the cloud failed; local collections need no network.
 				this.error.set(isOffline(err) ? CLOUD_UNREACHABLE : err.message);
 				this.collections.set([]);
 				this.loading.set(false);
@@ -303,7 +292,6 @@ export class CollectionsPageComponent {
 		});
 	}
 
-	// The allowance, and what each collection occupies of it, when the server breaks it down.
 	private loadStorage(): void {
 		this.api.storage().subscribe({
 			next: (usage) => this.storage.set(usage),
@@ -311,7 +299,6 @@ export class CollectionsPageComponent {
 		});
 	}
 
-	// What one cloud collection occupies, if the server broke the figure down.
 	cloudBytes(id: number): number | null {
 		const usage = this.storage();
 		const bytes = usage?.perCollection?.[String(id)];
@@ -333,16 +320,13 @@ export class CollectionsPageComponent {
 		await this.reconcilePairings();
 	}
 
-	// Forgets a local pairing whose cloud collection is gone, so a file doesn't keep claiming to
-	// be in two places once the cloud side is deleted.
 	private async reconcilePairings(): Promise<void> {
-		// Only once a cloud list has actually arrived: before that, an empty list means "not
-		// known", not "deleted", and clearing every pairing on that would be worse than the bug.
+		// Before a cloud list arrives an empty list means "not known", not "deleted".
 		if (!this.bridge.embedded() || !this.auth.isLoggedIn() || !this.cloudLoaded()) {
 			return;
 		}
 
-		// Only when both lists are fresh: a cloud list fetched before a push would drop the new pairing.
+		// Both lists fresh: an older cloud list would drop a new pairing.
 		if (this.loading() || this.localLoading()) {
 			return;
 		}
@@ -352,7 +336,6 @@ export class CollectionsPageComponent {
 			(collection) => collection.cloudId !== null && !live.has(collection.cloudId),
 		);
 		if (stale.length === 0) {
-			// Both lists in hand and every pairing real: the moment to make sure each pair agrees.
 			void this.sync.sendPendingEdits();
 			void this.mirror.syncAll();
 			return;
@@ -362,13 +345,11 @@ export class CollectionsPageComponent {
 		await this.loadLocal(this.kind(), this.requestColor(), this.bridge.connected());
 	}
 
-	// Resolves once this device's shelf is read again (the cloud list loads on its own).
 	private reload(): Promise<void> {
 		if (this.auth.isLoggedIn()) {
 			this.load(this.kind(), this.requestColor());
 		}
-		// The shelf is otherwise only loaded by an effect on kind/colour; a file just created
-		// here would not appear until the page was left and reopened without this.
+		// Otherwise a file just created would appear only after reopening the page.
 		return this.loadLocal(this.kind(), this.requestColor(), this.bridge.connected());
 	}
 
@@ -517,7 +498,7 @@ export class CollectionsPageComponent {
 			`${total}`,
 		);
 		const what = total === 1 ? '1 collection' : `${total} collections`;
-		// A file on this computer is never moved by a cut; it is copied like with Ctrl+C.
+		// A local file is never moved by a cut; it is copied.
 		const note = !copy && local.length > 0 ? ' Files on this device are copied, not moved.' : '';
 		this.notify.info(`${what} ${copy ? 'copied' : 'cut'}.${note}`);
 	}
@@ -551,8 +532,6 @@ export class CollectionsPageComponent {
 		this.notify.info(`"${collection.name}" copied.`);
 	}
 
-	// Writes a new file per source, through folder.adopt: same games and icon, a fresh identity,
-	// no cloud pairing, and the trunk/type rules of the destination kind/color already applied there.
 	private async pasteLocal(sources: readonly LocalClipboardCollection[]): Promise<void> {
 		if (!this.localFolderPath()) {
 			this.notify.error('Choose a storage folder in Local resources first.');
@@ -592,8 +571,7 @@ export class CollectionsPageComponent {
 		void this.exportBothShelves();
 	}
 
-	// Local and cloud in one zip. A synced pair goes in once, as the file on this device; without
-	// the cloud (signed out, or not reachable) the zip holds the files on this device only.
+	// A synced pair goes into the zip once, as the local file.
 	private async exportBothShelves(): Promise<void> {
 		const cloudIds = this.selectionInOrder();
 		const localPicked = this.localSelectionInOrder();
@@ -631,7 +609,6 @@ export class CollectionsPageComponent {
 		}
 	}
 
-	// Exports can take a while on a big shelf: a notice says when the file is there.
 	private deliver(blob: Blob, name: string): void {
 		saveBlob(blob, name);
 		this.notify.info(`Export ready: ${name}`);
@@ -767,8 +744,7 @@ export class CollectionsPageComponent {
 			return;
 		}
 
-		// A new collection is a file on this machine, not a server row, until it is pushed to
-		// the cloud: creating one cannot depend on a server being reachable.
+		// A new collection is a local file until pushed, so creating one needs no server.
 		if (!editor.editing && this.bridge.embedded()) {
 			if (!this.localFolderPath()) {
 				this.notify.error('Choose a storage folder in Local resources first.');
@@ -801,8 +777,7 @@ export class CollectionsPageComponent {
 			next: () => {
 				this.saving.set(false);
 				this.editor.set(null);
-				// Best effort: a name clash on this machine, or a file the user has moved, is
-				// not worth failing an edit that already succeeded in the cloud.
+				// Best effort: a local name clash must not fail an edit already done in the cloud.
 				if (editing && this.bridge.embedded()) {
 					void this.sync
 						.followCloudEdit(editing.id, name, editor.icon, this.localCollections())
@@ -818,7 +793,7 @@ export class CollectionsPageComponent {
 		});
 	}
 
-	// Renamed before the icon is set: a rename changes the file's id, which the icon write needs.
+	// Rename first: it changes the file id, which the icon write needs.
 	private async saveLocalEdit(collection: LocalFolderCollection, name: string, icon: CollectionIcon): Promise<void> {
 		this.saving.set(true);
 		try {
@@ -830,8 +805,7 @@ export class CollectionsPageComponent {
 			if (icon !== collection.icon) {
 				await this.localShelf.setIcon(id, icon);
 			}
-			// The cloud twin of a paired file follows, as a cloud edit is followed on this computer
-			// (LocalSyncService.followCloudEdit). Offline, it follows once the connection is back.
+			// The cloud twin follows; offline, once the connection is back.
 			if (
 				collection.cloudId !== null &&
 				this.auth.isLoggedIn() &&
@@ -871,7 +845,6 @@ export class CollectionsPageComponent {
 		return this.localByCloudId().has(cloudId);
 	}
 
-	// Adds a copy on this computer; the cloud collection stays exactly where it was.
 	pullToLocal(collection: CollectionSummary): void {
 		if (this.syncing() !== null || this.hasLocalTwin(collection.id)) {
 			return;
@@ -881,7 +854,6 @@ export class CollectionsPageComponent {
 			return;
 		}
 
-		// The spinner stays on the card until the copy shows on this device's shelf.
 		this.syncing.set(`cloud:${collection.id}`);
 		this.sync
 			.pull(collection)
@@ -903,8 +875,7 @@ export class CollectionsPageComponent {
 		this.sync
 			.push(collection)
 			.catch((error: Error) => this.notify.error(isOffline(error) ? CANNOT_PUSH_OFFLINE : error.message))
-			// Reloaded either way: a failed push may still have changed the file (its uids) or the cards.
-			// The spinner stays on the card until the shelf shows the pair.
+			// Reloaded either way: a failed push may still have changed the file or the cards.
 			.finally(() => this.reload().finally(() => this.syncing.set(null)));
 	}
 
@@ -915,7 +886,6 @@ export class CollectionsPageComponent {
 		this.localMenu.set({ x: at.x, y: at.y, collection });
 	}
 
-	// Removes one copy, not both.
 	async removeLocal(collection: LocalFolderCollection): Promise<void> {
 		this.closeMenu();
 		const confirmed = await this.confirmDialog.ask(
@@ -935,7 +905,6 @@ export class CollectionsPageComponent {
 		this.reload();
 	}
 
-	// Removes the cloud half of a pair, leaving the file here and forgetting what it was paired with.
 	async removeCloudTwin(collection: LocalFolderCollection): Promise<void> {
 		this.closeMenu();
 		if (collection.cloudId === null) {
@@ -991,7 +960,6 @@ export class CollectionsPageComponent {
 		const contents = collection.itemCount === 1 ? '1 game' : `${collection.itemCount} games`;
 		const twin = this.localByCloudId().get(collection.id) ?? null;
 
-		// "Cannot be undone" is only true when this is the last copy.
 		const confirmed = await this.confirmDialog.ask(
 			twin
 				? `Delete "${collection.name}" and its ${contents} from the cloud? The copy on this device stays.`
@@ -1007,7 +975,6 @@ export class CollectionsPageComponent {
 
 		this.api.remove(collection.id).subscribe({
 			next: () => {
-				// The mirroring file is standalone; update its sidecar.
 				if (twin) {
 					void this.localShelf.pair(twin.id, null).finally(() => this.reload());
 					return;
@@ -1076,7 +1043,6 @@ export class CollectionsPageComponent {
 		}
 	}
 
-	// The whole shelf is written in its new order: files never placed before get a place too.
 	private async moveLocalCard(from: number, to: number): Promise<void> {
 		const current = this.localCollections();
 		const moved = current[from];
@@ -1148,7 +1114,7 @@ export class CollectionsPageComponent {
 			return;
 		}
 
-		// `to` is a gap, so lifting the card out shifts everything after it up by one.
+		// `to` is a gap: lifting the card out shifts the rest up by one.
 		const target = to > from ? to - 1 : to;
 		if (target === from) {
 			return;

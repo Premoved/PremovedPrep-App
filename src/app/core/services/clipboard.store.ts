@@ -3,7 +3,6 @@ import { CollectionKind } from '../models/collection.model';
 
 export type ClipboardScope = 'COLLECTIONS' | 'ITEMS';
 
-// A local-file collection on the clipboard: copied by folder.adopt, not a server transfer.
 export interface LocalClipboardCollection {
 	readonly id: string;
 	readonly kind: CollectionKind;
@@ -11,20 +10,17 @@ export interface LocalClipboardCollection {
 
 export interface ClipboardContents {
 	readonly scope: ClipboardScope;
-	// True for Ctrl+C. False for Ctrl+X, where the originals are moved rather than duplicated.
 	readonly copy: boolean;
 	readonly ids: readonly number[];
 	readonly label: string;
-	// Set when the entries came from a local file: a file has no server ids, so PGN is what
-	// both a cloud paste target and a local one can accept.
+	// From a local file: no server ids, so PGN is what both paste targets accept.
 	readonly pgn?: string;
-	// pgns: each entry's PGN as copied, so a cut removes the originals only if they are still those.
+	// A cut removes the originals only if they still match these PGNs.
 	readonly from?: {
 		readonly collectionId: string;
 		readonly entryIds: readonly string[];
 		readonly pgns?: readonly string[];
 	};
-	// Set instead of `ids` when the clipboard holds whole local-file collections.
 	readonly localCollections?: readonly LocalClipboardCollection[];
 }
 
@@ -49,7 +45,6 @@ export class ClipboardStore {
 		this._contents.set({ scope: 'ITEMS', copy, ids: [], label, pgn, from });
 	}
 
-	// Cloud collections and local files together, as one selection; the files are always copied.
 	putCollections(
 		ids: readonly number[],
 		local: readonly LocalClipboardCollection[],
@@ -68,7 +63,6 @@ export class ClipboardStore {
 		});
 	}
 
-	// Copy only: a local file is not moved between folders the way a cloud row can be cut.
 	putLocalCollections(collections: readonly LocalClipboardCollection[], label: string): void {
 		if (collections.length === 0) {
 			return;

@@ -7,11 +7,7 @@ const { unpacked } = require('./asar');
 
 const TIMED_OUT = 'That took too long. Narrow the search and try again.';
 
-/**
- * Index queries, run off the main process so the window never waits on SQLite. Each lane is one
- * worker taking one query at a time: quick position lookups never queue behind a report or a search.
- * A request sent with a channel replaces any earlier one on that channel that has not answered yet.
- */
+/** Queries run in workers so the window never waits on SQLite; one query per lane at a time. */
 class QueryPool {
 	constructor(lanes, { script = path.join(__dirname, 'query-worker.js'), log = () => undefined } = {}) {
 		this.lanes = new Map(
@@ -20,7 +16,6 @@ class QueryPool {
 		this.seq = 0;
 	}
 
-	// positions: the file of the database's positions, when the query needs them.
 	request(lane, index, method, args, channel = null, positions = null) {
 		const target = this.lanes.get(lane);
 		if (!target) {
@@ -106,7 +101,7 @@ class Lane {
 		}
 		const job = this.running;
 		if (job && matches(job)) {
-			// A query in flight cannot be interrupted from outside its thread: the worker goes instead.
+			// A running query cannot be interrupted from outside its thread: the worker goes.
 			clearTimeout(job.timer);
 			this.restart();
 			job.reject(failure(code, message));
@@ -199,7 +194,6 @@ class Lane {
 		this.next();
 	}
 
-	// Returns the job that was running, for the caller to answer.
 	restart() {
 		const worker = this.worker;
 		const job = this.running;

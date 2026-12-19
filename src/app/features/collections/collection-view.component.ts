@@ -73,7 +73,6 @@ interface RenderedItem {
 	readonly itemType: ItemType;
 	readonly badge: string;
 	readonly number: number;
-	// Study and main-line badges are drawn in another colour; the row itself is the same for every type.
 	readonly altBadge: boolean;
 	readonly cells: readonly RenderedCell[];
 
@@ -90,7 +89,6 @@ interface EntryDraft {
 	readonly fen: string;
 }
 
-// A blank document, so a new analysis is a valid PGN from the moment it exists.
 const EMPTY_PGN = '[Event "?"]\n[Result "*"]\n\n*';
 
 const MIN_PREVIEW_PX = 300;
@@ -127,12 +125,11 @@ const UNKNOWN_RESULT = '*';
 
 const MENU_FOOTPRINT = { width: 208, height: 132 };
 
-// Mirrors the preview-sheet-up keyframes duration in the stylesheet.
+// Matches the preview-sheet-up animation in the stylesheet.
 const SHEET_ENTER_MS = 240;
 
 const DRAG_THRESHOLD_PX = 8;
 
-// One decimal, no trailing '.0' - '2 MB', not '2.0 MB'.
 function megabytes(bytes: number): string {
 	return String(Math.round((bytes / (1024 * 1024)) * 10) / 10);
 }
@@ -153,7 +150,6 @@ function megabytes(bytes: number): string {
 	host: {
 		'(document:click)': 'onDocumentClick($event)',
 		'(document:keydown.escape)': 'onEscape()',
-		// Ctrl+A / Ctrl+C / Ctrl+X / Ctrl+V / Delete, bound on the document.
 		'(document:keydown)': 'onShortcut($event)',
 	},
 	changeDetection: ChangeDetectionStrategy.OnPush,
@@ -173,7 +169,6 @@ export class CollectionViewComponent {
 
 	readonly collection = signal<CollectionSummary | null>(null);
 
-	// Back to the shelf the collection is on: the Library, or the Repertoire of its colour.
 	readonly backPath = computed(() => (this.kind() === 'REPERTOIRE' ? '/repertoire' : '/library'));
 	readonly backQuery = computed(() =>
 		this.kind() === 'REPERTOIRE' && this.collection()?.color === 'b' ? { side: 'b' } : null,
@@ -295,7 +290,6 @@ export class CollectionViewComponent {
 		return at !== -1 && at < this.rows().length - 1;
 	});
 
-	// On mobile the preview is a full-screen sheet; reserving its desktop width overflows the page.
 	readonly listGutterRight = computed(() =>
 		this.selected() && !this.viewport.isMobile() ? this.previewWidth() + LIST_GUTTER_PX : LIST_GUTTER_PX,
 	);
@@ -319,7 +313,6 @@ export class CollectionViewComponent {
 
 	readonly pasteSuffix = computed(() => {
 		const contents = this.pending();
-		// Entries from a file carry no cloud ids; their label is their count.
 		const size = contents?.pgn !== undefined ? Number(contents.label) || 0 : (contents?.ids.length ?? 0);
 		return size > 1 ? ` (${size})` : '';
 	});
@@ -327,7 +320,6 @@ export class CollectionViewComponent {
 	readonly pending = computed(() => this.clipboard.contents());
 	readonly canPaste = computed(() => this.pending()?.scope === 'ITEMS');
 
-	// One type among the chosen entries: they can all be changed to the other type of the shelf.
 	readonly retagTarget = computed(() => {
 		const ids = new Set(this.actionIds());
 		const types = new Set(
@@ -346,8 +338,7 @@ export class CollectionViewComponent {
 	private readonly shelf = inject(LocalShelfService);
 	private readonly sync = inject(LocalSyncService);
 
-	// The pairing is recorded beside the local file, not in the cloud, so it is found by asking
-	// the shelf which of its files says it mirrors this collection.
+	// The pairing lives in the local file's sidecar, not in the cloud.
 	readonly localTwin = signal<LocalFolderCollection | null>(null);
 
 	readonly pulling = signal(false);
@@ -366,7 +357,6 @@ export class CollectionViewComponent {
 		}
 	}
 
-	// Copies this collection down to the folder on this computer; never removes the cloud one.
 	async pullToComputer(): Promise<void> {
 		const folder = this.collection();
 		if (!folder || this.localTwin() !== null || this.pulling()) {
@@ -389,7 +379,6 @@ export class CollectionViewComponent {
 			untracked(() => void this.readLocalTwin());
 		});
 
-		// The tab carries the collection's name; the icon is what still says which section it is in.
 		effect(() => {
 			this.tabs.describe(this.collection()?.name ?? null);
 		});
@@ -400,7 +389,6 @@ export class CollectionViewComponent {
 			untracked(() => this.load(id));
 		});
 
-		// Re-sorted in place: a new order downloads and decrypts nothing.
 		effect(() => {
 			const sort = this.sort();
 			const ascending = this.ascending();
@@ -418,7 +406,7 @@ export class CollectionViewComponent {
 		this.loading.set(true);
 		this.error.set(null);
 
-		// Guards against an older request's response landing after a newer load.
+		// An older response must not land after a newer load.
 		const request = ++this.loadRequestId;
 
 		this.api.get(id).subscribe({
@@ -435,7 +423,6 @@ export class CollectionViewComponent {
 		this.api.listDetails(id).subscribe({
 			next: (items) => {
 				if (request !== this.loadRequestId) return;
-				// The order chosen when the answer lands, not when it was asked for.
 				this.items.set(compareItems(items, this.sort(), this.ascending()));
 				this.loading.set(false);
 			},
@@ -455,7 +442,6 @@ export class CollectionViewComponent {
 		this.reload();
 	}
 
-	// First click uses the column's natural direction, which the server decides.
 	sortBy(key: ItemSortKey | null): void {
 		if (key === null) {
 			return;
@@ -516,14 +502,11 @@ export class CollectionViewComponent {
 			return;
 		}
 
-		// Set when the detail arrives: the sheet element does not exist before the fetch.
 		const opening = this.selected() === null;
 
 		this.resetSheet();
 
-		// Guards against an older request's response landing after a newer selection. The previous
-		// game stays on the board until the next one arrives; clearing it first would show an empty
-		// board for the length of the request.
+		// The previous game stays until the next arrives, so the board never shows empty.
 		const request = ++this.selectRequestId;
 
 		this.api.getItem(row.id).subscribe({
@@ -566,17 +549,15 @@ export class CollectionViewComponent {
 		this.select(row);
 	}
 
-	// Shift-click picks a range of rows; without this it would also select their text.
+	// Otherwise Shift-click also selects the rows' text.
 	onRowMouseDown(event: MouseEvent): void {
 		if (event.shiftKey) {
 			event.preventDefault();
 		}
 	}
 
-	// Where a Shift-click range starts: the last row clicked without Shift.
 	private anchor: number | null = null;
 
-	// Shift: every row between the anchor and here, in the order on screen; with Ctrl, added to what is picked.
 	private pickRange(id: number, adding: boolean): void {
 		const order = this.rows().map((row) => row.id);
 		const from = order.indexOf(this.anchor ?? this.selectedId() ?? id);
@@ -661,7 +642,6 @@ export class CollectionViewComponent {
 			return;
 		}
 
-		// Entries from a file on this computer travel as PGN: imported here, then (for a cut) taken out of the file.
 		if (contents.pgn !== undefined) {
 			this.pasteFromFile(contents);
 			return;
@@ -685,7 +665,6 @@ export class CollectionViewComponent {
 	}
 
 	private pasteFromFile(contents: ClipboardContents): void {
-		// The cloud keeps an entry's type as a column and gives it a uid when a file follows it.
 		this.api.importPgn(Number(this.id()), withoutTags(contents.pgn ?? '', [UID_TAG, TYPE_TAG])).subscribe({
 			next: (result) => {
 				this.clipboard.consumed();
@@ -723,12 +702,10 @@ export class CollectionViewComponent {
 		this.sheetDragFrom = null;
 		this.sheetPointerId = null;
 		this.sheetDragging.set(false);
-		// Not reset while the sheet is being dismissed (see onSheetPointerUp); by the time this
-		// runs the element is gone, so it must not be carried into the next sheet.
+		// Not reset while dismissing (see onSheetPointerUp): the element is already gone.
 		this.sheetOffset.set(0);
 	}
 
-	// Nothing that opens or changes the sheet may inherit an offset from whatever happened before.
 	private resetSheet(): void {
 		this.sheetDragFrom = null;
 		this.sheetPointerId = null;
@@ -747,7 +724,7 @@ export class CollectionViewComponent {
 	onSheetPointerMove(event: PointerEvent): void {
 		if (this.sheetDragFrom === null || event.pointerId !== this.sheetPointerId) return;
 
-		// A press that ended somewhere this element never heard about. Stop rather than follow.
+		// The press ended where this element did not see it: stop rather than follow.
 		if (event.pointerType === 'mouse' && event.buttons === 0) {
 			this.onSheetPointerUp();
 			return;
@@ -763,7 +740,6 @@ export class CollectionViewComponent {
 			(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
 		}
 
-		// Downward only. Dragging up would lift the sheet off the top of the screen.
 		this.sheetOffset.set(Math.max(0, travelled));
 	}
 
@@ -782,11 +758,9 @@ export class CollectionViewComponent {
 			return;
 		}
 
-		// A quarter of the screen, or a flick: distance alone would let a short quick swipe do
-		// nothing and spring back.
+		// A quarter of the screen or a flick: distance alone would ignore a quick short swipe.
 		if (travelled > window.innerHeight / 4 || (travelled / elapsed > 0.5 && travelled > 40)) {
-			// Left where it is: the element is about to be removed, so snapping it back to the
-			// top for one frame first would be exactly the jump this is meant to avoid.
+			// Left in place: snapping back before removal would show the very jump this avoids.
 			this.closePreview();
 			return;
 		}
@@ -879,7 +853,7 @@ export class CollectionViewComponent {
 			return;
 		}
 
-		// `to` is a gap, so lifting the column out shifts everything after it up by one.
+		// `to` is a gap: lifting the column out shifts the rest up by one.
 		const target = Math.max(to > from ? to - 1 : to, this.firstMovableIndex());
 		if (target === from) {
 			return;
@@ -1125,7 +1099,6 @@ export class CollectionViewComponent {
 
 	startDraft(): void {
 		this.closeMenu();
-		// A game unless asked otherwise: a study hides its moves until they are revealed.
 		const itemType: ItemType = this.kind() === 'LIBRARY' ? 'GAME' : this.availableTypes()[0];
 		this.draft.set({ itemType, white: '', black: '', pgn: '', fen: '' });
 	}
@@ -1175,7 +1148,6 @@ export class CollectionViewComponent {
 		} else {
 			pgn = EMPTY_PGN;
 		}
-		// Typed names win over a pasted file's own, as they would in Game data.
 		pgn = withTag(withTag(pgn, 'White', draft.white), 'Black', draft.black);
 
 		this.saving.set(true);
@@ -1199,17 +1171,14 @@ export class CollectionViewComponent {
 	onImportFile(event: Event): void {
 		const input = event.target as HTMLInputElement;
 		const file = input.files?.[0];
-		// Cleared so choosing the same file twice still fires `change`.
 		input.value = '';
 		if (!file) {
 			return;
 		}
 
-		// The server refuses anything larger; checking here costs no upload. null means the
-		// account's storage budget has not arrived yet, so the upload goes ahead regardless.
+		// The server refuses larger files; null budget (not loaded yet) lets the upload go ahead.
 		const limit = this.cloud.maxRequestBytes();
 		if (limit !== null && file.size > limit) {
-			// Quotes the allowance, not the request cap: the allowance is what this is about.
 			const quota = this.cloud.usage()?.bytesQuota ?? limit;
 			this.notify.error(
 				`That file is ${megabytes(file.size)} MB. Each user is allocated only ${megabytes(quota)} MB ` +

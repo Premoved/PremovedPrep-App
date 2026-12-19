@@ -12,7 +12,6 @@ import { compareItems } from '../services/item-sort';
 import { ItemSummary, itemTypeOf } from '../models/collection.model';
 import { readPayload, writePayload } from '../services/item-payload';
 
-// These cases mirror what PgnDocument, CollectionService.fieldsFor and ItemSort each enforced server-side.
 const GAME = `[Event "Tata Steel"]
 [Site "Wijk aan Zee"]
 [Date "2024.01.20"]
@@ -41,7 +40,6 @@ describe('reading a PGN', () => {
 	});
 
 	it('counts the mainline and not the variations', () => {
-		// Six moves of mainline, eleven half-moves; the (5... c5 6. dxc5) is not part of it.
 		expect(parsePgn(GAME).plyCount).toBe(11);
 	});
 
@@ -70,7 +68,6 @@ describe('deriving the columns', () => {
 		expect(fields.startFen).toBeNull();
 	});
 
-	// The type is a behaviour, not a shape: a study is read exactly like a game.
 	it('reads a study with the same columns as a game', () => {
 		const study = deriveFields(parsePgn(STUDY));
 		expect([study.event, study.annotator]).toEqual(['Mate in two', 'Armand']);
@@ -84,8 +81,7 @@ describe('the ECO code', () => {
 		expect(deriveFields(parsePgn(GAME)).eco).toBe('D37');
 	});
 
-	// Classifying an untagged line would mean sending its moves to the server for lookup; refused on
-	// principle, so an untagged line is shown without a code rather than sent upstairs.
+	// Classifying would send the moves to the server, so an untagged line shows no code.
 	it('is absent when the file has none', () => {
 		expect(deriveFields(parsePgn('1. e4 e5 2. Nf3 *')).eco).toBeNull();
 	});
@@ -187,7 +183,6 @@ describe('converting a type for the other shelf', () => {
 		expect(convertTypeTo('LIBRARY', 'MODEL_GAME')).toBe('GAME');
 	});
 
-	// A pair each way, so a repertoire moved to the Library and back keeps its trunk.
 	it('swaps a study and a trunk', () => {
 		expect(convertTypeTo('REPERTOIRE', 'STUDY')).toBe('MAIN_LINE');
 		expect(convertTypeTo('LIBRARY', 'MAIN_LINE')).toBe('STUDY');
@@ -230,13 +225,11 @@ describe('sorting a collection', () => {
 		expect(ids('WHITE', false)).toEqual([1, 3, 2]);
 	});
 
-	// ASC NULLS LAST and DESC NULLS LAST: absent is absent whichever way round the sort is.
 	it('keeps absent values at the bottom in both directions', () => {
 		expect(ids('WHITE_ELO', true)).toEqual([3, 1, 2]);
 		expect(ids('WHITE_ELO', false)).toEqual([1, 3, 2]);
 	});
 
-	// NULLIF(ply_count, 0): an entry with no moves is absent, not the shortest.
 	it('treats an entry with no moves as having no length', () => {
 		expect(ids('MOVES', true)).toEqual([3, 1, 2]);
 	});

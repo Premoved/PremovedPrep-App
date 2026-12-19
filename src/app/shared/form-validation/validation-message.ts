@@ -1,6 +1,4 @@
-// The browser decides whether a field is valid; this only words the reason, in English, the way
-// Chrome does. A browser's own validationMessage follows the browser's language, not the page's,
-// and Firefox for Android never shows it at all (Mozilla bug 1510450).
+/** Words the browser's verdict in English: its validationMessage follows the browser's language. */
 
 export type ValidatedField = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 
@@ -16,7 +14,6 @@ export function validationMessageFor(field: ValidatedField): string {
 	const validity = field.validity;
 	const type = field instanceof HTMLInputElement ? field.type : field.tagName.toLowerCase();
 
-	// Set by this application through setCustomValidity, so already its own wording.
 	if (validity.customError) {
 		return field.validationMessage;
 	}
@@ -72,7 +69,6 @@ function characters(count: number): string {
 	return count === 1 ? '1 character' : `${count} characters`;
 }
 
-// The HTML definition of a valid email address, split where Chrome splits it to explain itself.
 const LOCAL_CHARACTER = /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]/;
 const DOMAIN_CHARACTER = /[a-zA-Z0-9.-]/;
 

@@ -1,5 +1,4 @@
-// Checks that every [input]/(output) used in a template exists on the target component, and that no
-// template reference variable shadows a class member.
+// Fails on unknown [input]/(output) bindings and template refs shadowing class members.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 
@@ -21,9 +20,7 @@ function walk(dir) {
 const files = walk(ROOT);
 const tsFiles = files.filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts'));
 
-// selector -> { file, inputs, outputs, className }
 const bySelector = new Map();
-// file -> component record
 const byFile = new Map();
 
 for (const file of tsFiles) {
@@ -71,7 +68,6 @@ for (const file of tsFiles) {
 	const templateUrl = source.match(/templateUrl:\s*'([^']+)'/)?.[1];
 	const inlineTemplate = source.match(/template:\s*`([\s\S]*?)`\s*,\n/)?.[1];
 
-	// Every name declared on the class, for the shadowing check below.
 	const members = new Set();
 	for (const m of source.matchAll(
 		/^\t(?:(?:private|protected|public|readonly|static|async|override)\s+)*(\w+)\s*[=(]/gm,
@@ -118,7 +114,6 @@ for (const component of byFile.values()) {
 	}
 	if (!template) continue;
 
-	// Template reference variables (#foo) that shadow a member of this component's class.
 	const refs = new Set();
 	for (const m of template.matchAll(/\s#(\w+)[\s=/>]/g)) {
 		refs.add(m[1]);

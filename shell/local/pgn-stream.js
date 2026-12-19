@@ -79,7 +79,6 @@ async function* readGames(file, from = 0) {
 	}
 }
 
-// The tags of one game's text, read as readGames reads them: the lines before its moves.
 function headerTags(text) {
 	const tags = {};
 	for (const line of text.split('\n')) {
@@ -96,7 +95,7 @@ function headerTags(text) {
 	return tags;
 }
 
-// The game as it stands in the file, without the blank lines after it and with \n line ends.
+// Without the trailing blank lines, with \n line ends.
 function textOf(lines) {
 	return lines.join('\n').trim();
 }
@@ -151,7 +150,6 @@ function sanTokens(movetext) {
 	return out;
 }
 
-// The moves of one game's text: what follows its tags.
 function movetextOf(text) {
 	const lines = text.split('\n');
 	let at = 0;

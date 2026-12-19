@@ -27,16 +27,13 @@ import { PREMOVED } from '../../core/config/premoved';
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class SettingsPageComponent {
-	// The links at the end of the page: the only place for contact and the source code.
 	readonly contactEmail = environment.contactEmail;
 	readonly sourceCodeUrl = environment.sourceCodeUrl;
 	readonly supportUrl = environment.supportUrl;
-	// The account itself (username, password, sessions, deletion) and the Terms: on premoved.com.
 	readonly premoved = PREMOVED;
 
 	readonly auth = inject(AuthService);
 
-	// The date only; the recovery code itself is never held here, since nothing stores it.
 	private readonly vaultUpdatedAt = signal<string | null>(null);
 
 	readonly recoveryCodeCreated = computed(() => {
@@ -134,7 +131,6 @@ export class SettingsPageComponent {
 		this.prefs.save();
 	}
 
-	// Leaving with unsaved board choices: save them, or go back to the last saved ones. Cross or Escape stays.
 	async confirmDiscardOrSave(): Promise<boolean> {
 		if (!this.prefs.dirty()) return true;
 
@@ -159,14 +155,12 @@ export class SettingsPageComponent {
 	private refreshRecoveryCodeDate(): void {
 		this.auth.vaultSummary().subscribe({
 			next: (vault) => this.vaultUpdatedAt.set(vault.updatedAt ?? vault.createdAt),
-			// A nicety; failing to show the date isn't worth surfacing as an error.
 			error: () => this.vaultUpdatedAt.set(null),
 		});
 	}
 }
 
-// Every board swatch is the same crop of a whole board: the texture itself, or the flat colours drawn as
-// an 8x8 board, so both kinds show the same number of squares.
+// Each swatch crops a whole board, so textures and flat colours show the same squares.
 function boardSwatch(board: BoardTheme): string {
 	if (board.image) {
 		return `url(${board.image})`;

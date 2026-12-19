@@ -1,7 +1,7 @@
 'use strict';
 
 function countTree(db, table, result, rank) {
-	// Only positions reached by more than one game cross into JS; SQLite filters the rest while reading.
+	// Only positions reached by several games cross into JS; SQLite filters the rest.
 	const rows = db.prepare(
 		`SELECT key, gameId, moveId FROM ${table}
 		 WHERE key IN (SELECT key FROM ${table} GROUP BY key HAVING COUNT(*) > 1)`,

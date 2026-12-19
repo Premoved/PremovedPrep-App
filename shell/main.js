@@ -15,7 +15,7 @@ const { keepAwake } = require('./keep-awake');
 
 const WEB_ROOT = path.join(__dirname, '..', 'dist', 'premoved-prep-app', 'browser');
 
-// A file inside app.asar is not a path Windows can load an icon from; asarUnpack keeps a real copy.
+// Windows cannot load an icon from inside app.asar; asarUnpack keeps a real copy.
 const ICON = path.join(__dirname, '..', 'build', 'icon.ico').replace('app.asar', 'app.asar.unpacked');
 
 const TITLE_BAR_HEIGHT = 40;
@@ -44,7 +44,7 @@ let players = null;
 app.setAppUserModelId('com.premoved.premovedprep');
 
 if (!app.requestSingleInstanceLock()) {
-	// The installed application and a development run share the same user data, so only one runs.
+	// Installed and development runs share user data, so only one runs.
 	if (!app.isPackaged) {
 		dialog.showErrorBox(
 			'PremovedPrep',
@@ -87,8 +87,7 @@ async function main() {
 		return true;
 	});
 
-	// Electron grants camera/mic/notifications/etc by default; the app needs none of them. The one exception
-	// is writing to the clipboard (Copy PGN, Copy FEN, the Recovery Code), and only for the app's own page.
+	// Electron grants device permissions by default; only clipboard writes are needed.
 	session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) =>
 		callback(mayUse(permission, details?.requestingUrl)),
 	);
@@ -131,7 +130,7 @@ function startLocalResources() {
 	const bridge = new Bridge({ settings, store, engines, databases, players, window: () => mainWindow });
 
 	ipcMain.handle('premoved:bridge', async (event, method, params) => {
-		// Only the main window's own page may call the bridge.
+		// Only the main window's page may call the bridge.
 		if (!mainWindow || event.sender !== mainWindow.webContents) {
 			return { ok: false, code: 'UNAUTHORIZED', message: 'Not this window' };
 		}
@@ -234,7 +233,7 @@ function ask(window, question) {
 			finish(value);
 		};
 		const onAnswer = (event, answerId, value) => {
-			// Matched by id and sender, so only this window's page can answer its own question.
+			// Matched by id and sender: only this window's page answers its question.
 			if (answerId !== id || event.sender !== window.webContents) {
 				return;
 			}
@@ -260,14 +259,13 @@ function mayUse(permission, from) {
 	}
 }
 
-// The only schemes handed to the system: a web address, and mailto, which the contact links and
-// the board's share button use. Anything else is dropped rather than passed to a protocol handler.
+// Only web addresses and mailto reach the system; other protocol handlers are never called.
 const HANDS_OVER = /^(https?:\/\/|mailto:)/i;
 
 function keepNavigationInside(window) {
 	const inside = (url) => url.startsWith(running.url) || url === 'about:blank';
 
-	// Popups are always denied; a link the page tried to open in a new window opens in the system browser instead.
+	// Popups denied; a new-window link opens in the system browser.
 	window.webContents.setWindowOpenHandler(({ url }) => {
 		if (HANDS_OVER.test(url) && !inside(url)) {
 			void shell.openExternal(url);
@@ -296,7 +294,7 @@ function bindShortcuts(window) {
 		const reload = key === 'f5' || (input.control && key === 'r');
 
 		if (inspector) {
-			// Development only: in an installed copy the console could reach the local-resources bridge.
+			// Development only: in an installed copy the console could reach the local bridge.
 			if (!app.isPackaged) {
 				window.webContents.toggleDevTools();
 			}

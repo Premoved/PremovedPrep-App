@@ -5,13 +5,11 @@ import { cleanSan } from '../chess/pgn-tree';
 
 const MAX_PLY = 60;
 
-// The most recent game per move; the rest are a click away in the Player's Opening Tree.
 const SAMPLE_GAMES = 1;
 
 const START_FEN = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-// Runs in the browser: the repertoire is end-to-end encrypted and the server cannot read it
-// to build this overlay, only the opponent's public games.
+// In the browser: the server cannot read the encrypted repertoire, only the opponent's games.
 export function buildAdvancedReport(
 	book: Book,
 	games: readonly ArchiveGame[],
@@ -49,9 +47,7 @@ class Departure {
 	constructor(
 		readonly uci: string,
 		readonly san: string,
-	) {
-		// Parameter properties only.
-	}
+	) {}
 
 	add(game: ArchiveGame, ply: number): void {
 		this.games++;
@@ -93,8 +89,7 @@ class Walk {
 		this.weAreWhite = ourColor === 'w';
 	}
 
-	// Every game of one player shares its first moves with many others, so a move is worked out once
-	// per position and only as far as the book reaches: replaying whole games is what made this slow.
+	// Each position is worked out once, only as far as the book reaches: full replays were slow.
 	private readonly positions = new Positions();
 
 	game(game: ArchiveGame): void {
@@ -114,7 +109,6 @@ class Walk {
 		this.visits.set(node, (this.visits.get(node) ?? 0) + 1);
 
 		for (let ply = 0; ply < san.length && ply < MAX_PLY; ply++) {
-			// A move that does not replay ends the game there; the moves before it still count.
 			const step = ply === 0 ? first : position.after(san[ply]);
 			if (step === null) {
 				return;
@@ -130,7 +124,6 @@ class Walk {
 			}
 
 			if (node.children.size > 0) {
-				// The SAN is the archive's own token, not something re-derived.
 				const label = san[ply];
 
 				let atNode = this.leaving.get(node);
@@ -159,9 +152,7 @@ class Emit {
 	overlaps = 0;
 	deviations = 0;
 
-	constructor(private readonly walk: Walk) {
-		// Parameter properties only.
-	}
+	constructor(private readonly walk: Walk) {}
 
 	node(node: BookNode): ReportNode {
 		const games = this.walk.visits.get(node) ?? 0;
@@ -183,7 +174,7 @@ class Emit {
 			return null;
 		}
 
-		// Leaving the book on our move = OVERLAP; on theirs = DEVIATION.
+		// Leaving the book on our move: OVERLAP; on theirs: DEVIATION.
 		const ours = this.walk.oursToMove(node);
 		const kind = ours ? 'OVERLAP' : 'DEVIATION';
 		const index = ours ? ++this.overlaps : ++this.deviations;
@@ -209,7 +200,6 @@ function numbered(node: BookNode): string | null {
 	return node.ply % 2 === 1 ? `${number}.${node.san}` : `${number}…${node.san}`;
 }
 
-// movesSan is already normalised (no comments/variations), so this only splits and cleans tokens.
 function sanMoves(movetext: string): string[] {
 	const moves: string[] = [];
 	for (const token of movetext.trim().split(/\s+/)) {
@@ -226,16 +216,13 @@ interface Step {
 	readonly position: Position;
 }
 
-// One position reached by some game, and the moves already worked out from it, by their SAN.
 class Position {
 	private readonly next = new Map<string, Step | null>();
 
 	constructor(
 		private readonly positions: Positions,
 		readonly fen: string,
-	) {
-		// Parameter properties only.
-	}
+	) {}
 
 	after(san: string | undefined): Step | null {
 		if (san === undefined) {

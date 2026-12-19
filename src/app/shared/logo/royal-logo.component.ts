@@ -134,13 +134,13 @@ import { Component } from '@angular/core';
 				fill: currentColor;
 			}
 
-			/* The exporter rotated two shapes 180 degrees about their own centres. */
+			/** The exporter rotated two shapes 180 degrees about their own centres. */
 			.logo-mirrored {
 				transform-box: fill-box;
 				transform-origin: 50% 50%;
 			}
 
-			/* Black is masked; the stroke widens the silhouette into a visible gap. */
+			/** Black is masked; the stroke widens the silhouette into a visible gap. */
 			.royal-cutout path {
 				fill: #000;
 				stroke: #000;
@@ -155,11 +155,6 @@ import { Component } from '@angular/core';
 				justify-content: center;
 			}
 
-			/*
-			 * Bigger than the single pieces, because two of them share the box and each ends up
-			 * smaller - but not by half as much again, which read as a different size of thing
-			 * rather than the same family.
-			 */
 			:host svg {
 				width: 118%;
 				height: 118%;

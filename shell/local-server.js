@@ -12,7 +12,7 @@ const HOST = '127.0.0.1';
 const DEFAULT_API_ORIGIN = 'https://api.premoved.com';
 
 function apiOrigin() {
-	// Override ignored when packaged: an env var could otherwise redirect credentials elsewhere.
+	// Ignored when packaged: an env var could redirect credentials.
 	let packaged = false;
 	try {
 		packaged = require('electron').app.isPackaged;
@@ -83,7 +83,7 @@ function endWith(res, status, text) {
 	res.end(text);
 }
 
-// Loopback only: Host header is checked against DNS rebinding.
+// Loopback only; Host is checked against DNS rebinding.
 function hostAllowed(req) {
 	const host = (req.headers.host || '').toLowerCase();
 	return host === `${HOST}:${PORT}` || host === `localhost:${PORT}`;
@@ -101,7 +101,6 @@ function forwardHeaders(headers, drop) {
 	return out;
 }
 
-// Errors that mean this machine has no way out: no name lookup, no route, no network.
 const NO_NETWORK = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'ENETDOWN', 'EHOSTUNREACH', 'EADDRNOTAVAIL']);
 
 function proxyApi(req, res, upstream) {
@@ -115,7 +114,7 @@ function proxyApi(req, res, upstream) {
 			port: target.port || (target.protocol === 'http:' ? 80 : 443),
 			path: target.pathname + target.search,
 			method: req.method,
-			// Origin/Referer dropped: this is server-to-server forwarding, not a browser cross-origin request.
+			// Origin/Referer dropped: server-to-server forwarding, not a browser request.
 			headers: forwardHeaders(req.headers, new Set(['host', 'origin', 'referer'])),
 		},
 		(apiRes) => {
@@ -137,8 +136,7 @@ function proxyApi(req, res, upstream) {
 			res.destroy();
 			return;
 		}
-		// Tells the page this 502 is the proxy's, not the API's: the API was never reached, and the
-		// code says whether the connection itself is down (the page then says "No internet connection").
+		// Marks the 502 as the proxy's: the API was never reached.
 		const reason = NO_NETWORK.has(error && error.code) ? 'network' : 'server';
 		res.writeHead(
 			502,
@@ -150,7 +148,7 @@ function proxyApi(req, res, upstream) {
 	req.pipe(outgoing);
 }
 
-// Returns null when the decoded path would resolve outside root (path traversal).
+// Null when the path resolves outside root (path traversal).
 function resolveInside(root, urlPath) {
 	let decoded;
 	try {

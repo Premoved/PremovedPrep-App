@@ -5,8 +5,6 @@ import { TimeControlApiService } from './time-control-api.service';
 
 const STORAGE_KEY = 'premovedprep.timeControls';
 
-// The ones saved here while the account could not be reached, with the account they belong to:
-// sent to it once it can be.
 const UNSYNCED_KEY = 'premovedprep.timeControls.unsynced';
 
 interface Unsynced {
@@ -14,11 +12,7 @@ interface Unsynced {
 	readonly values: readonly string[];
 }
 
-/**
- * The time controls the user has typed in Custom… and kept: on this device always, and on the
- * account as well when signed in, so they are there offline and signed out too. Each one is kept
- * as written ("40 min + 20 sec"); its TimeControl is read from it when it is chosen.
- */
+/** Saved Custom… time controls: on this device always, and on the account when signed in. */
 @Injectable({ providedIn: 'root' })
 export class TimeControlsStore {
 	private readonly api = inject(TimeControlApiService);
@@ -141,6 +135,6 @@ function writeLocal(list: readonly string[]): void {
 	try {
 		localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
 	} catch {
-		// Storage full or unavailable: the list stays for this session.
+		// Storage unavailable: kept for this session.
 	}
 }

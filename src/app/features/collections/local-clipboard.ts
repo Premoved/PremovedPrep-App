@@ -2,7 +2,6 @@ import { LocalShelfService } from '../../core/agent/local-shelf.service';
 import { ClipboardContents } from '../../core/services/clipboard.store';
 import { NotificationService } from '../../core/services/notification.service';
 
-// Drops whole tag lines by name; the rest of the PGN is left exactly as it was.
 export function withoutTags(pgn: string, names: readonly string[]): string {
 	const pattern = new RegExp(`^\\s*\\[\\s*(?:${names.join('|')})\\s+"(?:[^"\\\\]|\\\\.)*"\\s*\\]\\s*$`);
 	return pgn
@@ -11,10 +10,7 @@ export function withoutTags(pgn: string, names: readonly string[]): string {
 		.join('\n');
 }
 
-/**
- * After a cut is pasted elsewhere: the originals out of their file, in one rewrite, and only those
- * still as they were copied. Shared by the local and the cloud paste.
- */
+/** Removes cut originals in one rewrite, only those unchanged since copied. */
 export async function removeCutEntries(
 	shelf: LocalShelfService,
 	notify: NotificationService,

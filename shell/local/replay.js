@@ -24,7 +24,7 @@ function boardKey(fen) {
 		.subarray(0, 12);
 }
 
-// Reaches into chess.js internals pinned to this version; `fast` below verifies equivalence with move() at load time.
+// Uses chess.js internals pinned to this version; `fast` is checked against move() at load.
 function playFast(board, san) {
 	const move = board._moveFromSan(san, false);
 	if (!move) {

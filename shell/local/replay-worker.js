@@ -8,9 +8,6 @@ const { packText, unpackText } = require('./layout');
 
 const { maxPly } = workerData;
 
-// games: { moves, fen, text } read from a PGN, or { body } stored in a search database.
-// positions: replay the moves and give each position's key; without it only the plies are counted.
-// pack: compress each game's text for gametext.
 parentPort.on('message', ({ games, positions, pack }) => {
 	try {
 		const plies = new Int32Array(games.length);

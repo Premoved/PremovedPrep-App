@@ -27,16 +27,6 @@ body.light {
 	--logo-accent-color: #6ca6de;
 }
 
-/*
- * The other four themes. ThemeService puts two classes on <body>: the scheme (light or dark), which
- * component rules key on, and theme-<name>, which picks the palette below. Board colours are not
- * here: BoardThemeService sets them from the board the user chose.
- *
- * --accent-blue is for text, links and borders; --accent-fill is the background under white
- * text (primary buttons, selected segments). On the dark themes one colour cannot be both.
- */
-
-/* Sepia: the light theme on warm parchment. */
 body.theme-sepia {
 	--bg-main: #ede5d7;
 	--bg-sidebar: #f8f3ea;
@@ -60,7 +50,6 @@ body.theme-sepia {
 	--logo-accent-color: #6ca6de;
 }
 
-/* Dim: a softer, lighter dark for long sessions. */
 body.theme-dim {
 	--bg-main: #2a2723;
 	--bg-sidebar: #312d29;
@@ -84,7 +73,6 @@ body.theme-dim {
 	--logo-accent-color: #6ca6de;
 }
 
-/* Dark: the light theme inverted - warm near-black with a brown cast. */
 body.theme-dark {
 	--bg-main: #1c1a18;
 	--bg-sidebar: #23201d;
@@ -108,7 +96,6 @@ body.theme-dark {
 	--logo-accent-color: #6ca6de;
 }
 
-/* Burgundy: a dark built on the logo's burgundy. */
 body.theme-burgundy {
 	--bg-main: #1d1617;
 	--bg-sidebar: #251c1d;
@@ -139,7 +126,7 @@ body {
 	width: 100%;
 	height: 100%;
 	overscroll-behavior-x: none;
-	/* Mobile Chrome widens the layout viewport to any overflow, which resizes every fixed sheet. */
+	/* Mobile Chrome widens the layout viewport to any overflow, resizing every fixed sheet. */
 	overflow-x: clip;
 }
 
@@ -192,7 +179,6 @@ body {
 	}
 }
 
-/* Same look as the board's utility tooltip. */
 .touch-tooltip {
 	position: fixed;
 	z-index: 99999;
@@ -224,15 +210,10 @@ body {
 	pointer-events: none;
 }
 
-/* Every chessground board (chessground adds .cg-wrap to its element). A touch on an empty square is
-   left to the browser, so the page can still scroll, and Chromium-based mobile browsers then paint
-   their tap highlight (a translucent blue) over the whole of cg-board. Global on purpose: chessground
-   builds these elements itself, so a rule in a component stylesheet without ::ng-deep never matches. */
 .cg-wrap {
 	-webkit-tap-highlight-color: transparent;
 }
 
-/* --board-texture is set by BoardThemeService for the wood and maple boards; the rest are drawn. */
 cg-board {
 	background-color: var(--board-light);
 	background-image: var(
@@ -306,8 +287,6 @@ cg-board {
 	outline-offset: 2px;
 }
 
-/* Form validation message (shared/form-validation): shaped after Chrome's own bubble, drawn by the
-   application so every browser shows the same thing. */
 .validation-bubble {
 	--caret-x: 22px;
 	position: fixed;
@@ -330,7 +309,6 @@ cg-board {
 	animation: validation-bubble-in 0.12s ease-out;
 }
 
-/* The caret: an outlined triangle (::before) with a filled one inside it (::after). */
 .validation-bubble::before,
 .validation-bubble::after {
 	content: '';

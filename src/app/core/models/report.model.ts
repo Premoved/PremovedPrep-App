@@ -1,4 +1,3 @@
-/** Only shape here that crosses the wire; movesSan is pre-normalised (no comments/variations). */
 export interface ArchiveGame {
 	readonly id: number;
 	readonly white: string | null;
@@ -11,12 +10,10 @@ export interface ArchiveGame {
 	readonly movesSan: string | null;
 }
 
-/** What GET /api/report/opponent-games answers. */
 export interface OpponentGames {
 	readonly fideId: number;
 	readonly opponentColor: 'w' | 'b';
 	readonly gamesRead: number;
-	/** True when the archive had more than the cap and the rest were not read. */
 	readonly truncated: boolean;
 	readonly games: readonly ArchiveGame[];
 }
@@ -38,17 +35,14 @@ export interface ReportGame {
 export interface ReportMove {
 	readonly uci: string;
 	readonly san: string;
-	/** How many of the opponent's games played it. `sample` is capped; this is the real count. */
+	/** The real count; `sample` is capped. */
 	readonly games: number;
 	readonly sample: readonly ReportGame[];
 }
 
-/** One of the user's main lines that reaches a report point, with what the card shows of it. */
 export interface ReportBookFile {
 	readonly itemId: number;
-	/** For a main line in a file on this computer: the entry ("<file>#<index>") that opens it. */
 	readonly localEntryId: string | null;
-	/** The main line's Event tag, or "Main line". */
 	readonly title: string;
 	readonly collectionName: string | null;
 	readonly collectionIcon: string | null;
@@ -62,7 +56,6 @@ export interface ReportPoint {
 	readonly kind: ReportPointKind;
 	readonly index: number;
 	readonly line: readonly string[];
-	/** The last book move before the point, numbered ("6.Be3", "6…a6"); null at the start. */
 	readonly after: string | null;
 	readonly moves: readonly ReportMove[];
 	readonly book: readonly ReportBookFile[];

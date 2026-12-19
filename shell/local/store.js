@@ -28,8 +28,7 @@ const EMPTY_MAIN_LINE_PGN = `[Event "Main line"]
 class LocalStore {
 	constructor(settings) {
 		this.settings = settings;
-		// Serialises writes, renames and removes so a save can never land between a rename's file
-		// move and its sidecar move, or race another save's temp file.
+		// Serialises writes, renames and removes, so a save never splits a file from its sidecar.
 		this.queue = Promise.resolve();
 	}
 
@@ -131,7 +130,6 @@ class LocalStore {
 				sortOrder: sidecar && Number.isInteger(sidecar.sortOrder) ? sidecar.sortOrder : null,
 			});
 		}
-		// The custom order the user dragged into; files never placed (new, or from before) follow, by name.
 		return collections.sort(
 			(a, b) =>
 				(a.sortOrder ?? Number.MAX_SAFE_INTEGER) - (b.sortOrder ?? Number.MAX_SAFE_INTEGER) ||
@@ -139,7 +137,7 @@ class LocalStore {
 		);
 	}
 
-	// Custom order of one shelf: each file's place is kept in its own sidecar, so it follows a rename.
+	// Each file's place is kept in its own sidecar, so it follows a rename.
 	async setOrder(ids) {
 		return this.serialised(async () => {
 			const list = Array.isArray(ids) ? ids : [];
@@ -198,8 +196,7 @@ class LocalStore {
 			return [];
 		}
 		const stat = await fsp.stat(place.file).catch(() => null);
-		// Not caught: the sync reads through here, and a file it could not read (held open, or a
-		// OneDrive placeholder not yet downloaded) must fail the sync, not be pushed as empty.
+		// Not caught: an unreadable file (held open, a OneDrive placeholder) must fail the sync.
 		const text = await fsp.readFile(place.file, 'utf8');
 		const when = stat ? stat.mtime.toISOString() : null;
 		const name = path.basename(place.file).slice(0, -4);
@@ -256,7 +253,6 @@ class LocalStore {
 		}
 
 		const contents = shelf.kind === 'REPERTOIRE' ? EMPTY_MAIN_LINE_PGN : '';
-		// The icon chosen in the dialog, as setIcon and adopt keep it; none given → the folder.
 		const chosen = typeof icon === 'string' && icon.length > 0 ? icon : DEFAULT_ICON;
 		await this.writeCollection(file, contents, {
 			cloudId: null,
@@ -308,7 +304,6 @@ class LocalStore {
 		};
 	}
 
-	// Not a literal append: the file is read, extended and rewritten whole through writeCollection.
 	async append(id, pgn, stamp = {}) {
 		const place = await this.placeOf(id);
 		if (!place) {
@@ -356,11 +351,7 @@ class LocalStore {
 		return true;
 	}
 
-	/**
-	 * Several entries of one file in a single rewrite. One by one would not work: removing an entry
-	 * renumbers every entry after it. `expected`, when given, is each entry's PGN as it was copied;
-	 * an entry that no longer matches (the file changed since) is left in place and reported.
-	 */
+	/** One rewrite for several entries: removing them one by one would renumber the rest. */
 	async removeEntries(entryIds, expected) {
 		const ids = [...new Set((entryIds ?? []).map(String))];
 		if (ids.length === 0) {
@@ -434,8 +425,7 @@ class LocalStore {
 		});
 	}
 
-	// Serialised against writeCollection() and remove(): the file move and its sidecar move must
-	// not interleave with a save that is reading or rewriting the same collection.
+	// Serialised: the file move and its sidecar move must not interleave with a save.
 	async rename(id, name) {
 		return this.serialised(async () => {
 			const file = await this.fileFor(id);
@@ -517,20 +507,17 @@ class LocalStore {
 		await fsp.writeFile(this.sidecarPath(file), `${JSON.stringify(value, null, '\t')}\n`, 'utf8');
 	}
 
-	// Through a temporary file and a rename, atomic within a volume: an interrupted write leaves the
-	// old version. Serialised against rename() and remove() on the same store.
+	// Temporary file, then rename: an interrupted write leaves the old version.
 	async writeCollection(file, pgn, sidecar) {
 		return this.serialised(async () => {
 			await fsp.mkdir(path.dirname(file), { recursive: true });
-			// Random, not just the pid: two writes racing for the same file in one process must not
-			// share a temp path, or one's rename can steal the other's temp file out from under it.
+			// Random, not the pid: two writes racing in one process must not share a temp path.
 			const temporary = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
 			await fsp.writeFile(temporary, pgn, 'utf8');
 			try {
 				await renameWithRetries(temporary, file);
 			} catch (error) {
-				// A second temp file and one more rename. Writing the target directly would risk
-				// truncating the saved collection for a write that may fail the same way.
+				// Not the target directly: a failing write could truncate the saved collection.
 				const retry = `${file}.${process.pid}.${crypto.randomUUID()}.tmp`;
 				await fsp.writeFile(retry, pgn, 'utf8');
 				try {
@@ -549,7 +536,7 @@ class LocalStore {
 	}
 }
 
-// Strips characters Windows forbids in a filename and trailing dots/spaces it silently drops.
+// Characters Windows forbids, and trailing dots and spaces it drops.
 function fileName(name) {
 	const cleaned = String(name)
 		.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ')
@@ -597,8 +584,7 @@ const RENAME_ATTEMPTS = 3;
 
 const RENAME_RETRY_DELAY_MS = 50;
 
-// EPERM/EBUSY: Windows antivirus or cloud sync (OneDrive, Dropbox) briefly locking a just-written
-// file. ENOENT: the source vanished from under this rename.
+// EPERM/EBUSY: antivirus or cloud sync briefly locking the file. ENOENT: the source vanished.
 const RETRYABLE_RENAME_CODES = new Set(['ENOENT', 'EPERM', 'EBUSY']);
 
 async function renameWithRetries(from, to) {
@@ -615,7 +601,6 @@ async function renameWithRetries(from, to) {
 	}
 }
 
-// Derived from the path, not stored: changes if the file is renamed.
 function collectionId(file) {
 	return crypto.createHash('sha1').update(file).digest('hex').slice(0, 16);
 }

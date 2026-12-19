@@ -1,14 +1,12 @@
 import { Bytes, toBase64Url, utf8 } from './base64url';
 
-// One stretch, then HKDF into authSecret (sent instead of the password) and vaultKey (never sent).
-// authSecret reveals nothing about vaultKey.
+// One stretch, then HKDF: authSecret (sent) reveals nothing about vaultKey (never sent).
 export interface KdfParameters {
 	readonly name: 'PBKDF2-SHA256';
 	readonly iterations: number;
 }
 
-// OWASP's current figure for PBKDF2-HMAC-SHA256: about a second on a mid-range laptop, paid once per
-// sign-in, and the whole of what stands between a stolen database of wraps and someone's preparation.
+// OWASP's figure for PBKDF2-HMAC-SHA256: about a second per sign-in.
 export const DEFAULT_KDF: KdfParameters = { name: 'PBKDF2-SHA256', iterations: 600_000 };
 
 export function parseKdf(descriptor: string): KdfParameters {
@@ -24,7 +22,7 @@ export function parseKdf(descriptor: string): KdfParameters {
 		throw new Error('This account records an encryption setting this version cannot read');
 	}
 
-	// Server-provided iteration count: floor blocks downgrade attacks; ceiling guards against a hang.
+	// Floor blocks downgrade attacks; ceiling guards against a hang.
 	const iterations = Math.min(Math.max(record.iterations, 100_000), 5_000_000);
 	return { name: 'PBKDF2-SHA256', iterations };
 }
@@ -49,8 +47,7 @@ export async function deriveFromPassword(password: string, email: string, kdf: K
 	return { authSecret, vaultKey };
 }
 
-// A separate stretch with its own salt, not a branch off the password's: the two must stay
-// independent, since the recovery code exists precisely for when the password is what was lost.
+// Independent of the password's stretch: the code exists for when the password is lost.
 export async function deriveFromRecoveryCode(
 	recoveryCode: string,
 	email: string,
@@ -95,14 +92,13 @@ async function expand(stretched: Bytes, info: string): Promise<ArrayBuffer> {
 	);
 }
 
-// Salted with the email address: it is unique per account and needs no secrecy, so /prelogin can
-// answer an unknown address exactly like a known one with no stored salt to distinguish them.
+// Salted with the email: /prelogin answers unknown addresses like known ones.
 async function saltFor(purpose: 'kdf' | 'recovery', email: string): Promise<Bytes> {
 	const digest = await crypto.subtle.digest('SHA-256', utf8(`pmp/${purpose}/v1|${email.trim().toLowerCase()}`));
 	return new Uint8Array(digest);
 }
 
-// Whitespace and case are what a person retyping a recovery code gets wrong; neither is meaningful.
+// Whitespace and case are retyping errors, never meaningful.
 function normaliseCode(code: string): string {
 	return code.replace(/[\s-]/g, '').toUpperCase();
 }

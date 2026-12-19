@@ -11,8 +11,7 @@ import { CollectionMirrorService } from '../sync/collection-mirror.service';
 
 const DEFAULT_ICON = 'folder';
 
-// Renames and icon changes made to a paired file while its cloud twin could not be reached, by
-// cloud id: sent when the connection is back. The latest change for a collection replaces earlier ones.
+// Pending renames and icon changes by cloud id, sent when the connection is back; latest wins.
 const PENDING_EDITS_KEY = 'premovedprep.pendingCloudEdits';
 
 interface PendingEdit {
@@ -20,7 +19,7 @@ interface PendingEdit {
 	readonly icon: string;
 }
 
-// What Windows answers when another program (ChessBase, an editor) holds the file open.
+// Windows' answers when another program (ChessBase) holds the file open.
 const LOCKED_CODES = new Set(['EPERM', 'EBUSY', 'EACCES']);
 
 @Injectable({ providedIn: 'root' })
@@ -33,10 +32,7 @@ export class LocalSyncService {
 		window.addEventListener('online', () => void this.sendPendingEdits());
 	}
 
-	/**
-	 * A rename or icon change made on this computer, followed by the cloud twin. Without a
-	 * connection it is kept and sent later, and this answers false; any other refusal is thrown.
-	 */
+	/** Applies a local rename or icon change to the cloud twin; false when kept for later. */
 	async followLocalEdit(cloudId: number, name: string, icon: string): Promise<boolean> {
 		try {
 			await firstValueFrom(this.api.update(cloudId, { name, icon }));
@@ -57,19 +53,16 @@ export class LocalSyncService {
 				await firstValueFrom(this.api.update(Number(cloudId), edit));
 				setPendingEdit(Number(cloudId), null);
 			} catch (error) {
-				// Gone from the cloud, or no longer this account's: nothing left to rename.
 				if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
 					setPendingEdit(Number(cloudId), null);
 				}
-				// Otherwise kept for the next try.
 			}
 		}
 	}
 
-	// All or nothing: either the file ends up paired with a cloud copy holding its games, or the
-	// cloud is left as it was and the file unpaired, so the button can simply be pressed again.
+	// All or nothing: paired with a full cloud copy, or the cloud untouched and the file unpaired.
 	async push(local: LocalFolderCollection): Promise<number> {
-		// The card may be older than the file: a pairing made since is reused, not doubled.
+		// The card may be older than the file: an existing pairing is reused, not doubled.
 		const current = (await this.shelf.collection(local.kind, local.id)) ?? local;
 		if (current.cloudId !== null && (await this.cloudExists(current.cloudId))) {
 			const copied = await this.mirror.sync({ ...current, syncedDigest: null }, 'push');
@@ -107,8 +100,7 @@ export class LocalSyncService {
 		return created.id;
 	}
 
-	// Unpaired first, so the removal below cannot be mirrored back onto the file. False when the
-	// empty cloud copy could not be removed (the connection dropped half-way).
+	// Unpaired first, so the removal below is not mirrored back onto the file.
 	private async undoPush(localId: string, cloudId: number): Promise<boolean> {
 		await this.shelf.pair(localId, null).catch(() => undefined);
 		try {
@@ -162,14 +154,14 @@ export class LocalSyncService {
 			'pull',
 		);
 		if (!copied) {
-			// A half-written file could be mistaken by the next sync for the older side of a pair.
+			// A half-written file could pass for the older side of a pair at the next sync.
 			await this.shelf.remove(written.id).catch(() => undefined);
 			throw new Error(`"${cloud.name}" could not be copied to this device. Try again when the cloud is reachable.`);
 		}
 		return written.id;
 	}
 
-	// Best effort: a file already renamed/moved locally must not fail a cloud edit already applied.
+	// Best effort: a file renamed locally must not fail a cloud edit already applied.
 	async followCloudEdit(
 		cloudId: number,
 		name: string,

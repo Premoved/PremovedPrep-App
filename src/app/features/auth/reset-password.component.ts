@@ -137,7 +137,7 @@ export class ResetPasswordComponent {
 		const typed = this.recoveryCode().trim();
 		const context = this.context();
 
-		// Verify the recovery code before resetPassword spends the token: a wrong code must not delete data.
+		// Verify the code before resetPassword spends the token: a wrong code must not delete data.
 		let code: string | null = null;
 		if (!this.recognised() && typed.length > 0 && context !== null) {
 			this.checking.set(true);

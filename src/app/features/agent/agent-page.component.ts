@@ -35,7 +35,6 @@ const TABS: readonly { readonly id: ResourceTab; readonly label: string }[] = [
 	{ id: 'positions', label: 'Position databases' },
 ];
 
-// The tab last open, so coming back to the page lands where you were.
 function savedTab(): ResourceTab {
 	try {
 		const saved = localStorage.getItem(TAB_KEY);
@@ -45,8 +44,7 @@ function savedTab(): ResourceTab {
 	}
 }
 
-// Rounded to what an estimate can tell: whole minutes, five-minute steps past an hour. Never below a
-// minute: the last steps report rarely, and a run that outlasts its estimate still has a little left.
+// Whole minutes, five-minute steps past an hour, never below a minute.
 function timeLeftLabel(seconds: number): string {
 	const minutes = Math.max(1, Math.round(seconds / 60));
 	if (minutes < 60) {
@@ -77,7 +75,7 @@ export class AgentPageComponent {
 	private readonly updates = inject(UpdateService);
 	private readonly confirm = inject(ConfirmService);
 
-	// Counts the time left down between two reports, which can be minutes apart while positions are counted.
+	// Counts down between reports, which can be minutes apart while positions are counted.
 	private readonly now = signal(Date.now());
 
 	constructor() {
@@ -111,7 +109,6 @@ export class AgentPageComponent {
 	}
 
 	readonly busy = signal<string | null>(null);
-	// Shown in the open tab, above the buttons that led to it.
 	readonly failure = signal<string | null>(null);
 
 	readonly tabs = TABS;
@@ -132,22 +129,18 @@ export class AgentPageComponent {
 	readonly databases = computed(() => this.bridge.databases());
 	readonly positionDatabases = computed(() => this.bridge.positionDatabases());
 
-	// The window Add a database opens under Position databases: the search databases to build from.
 	readonly picker = signal<LocalPositionsCandidates | null>(null);
 
-	// A failed run on a database still listed shows on its row; one that indexed nothing is gone from the list.
 	readonly droppedFailure = computed(() => {
 		const failure = this.bridge.indexFailure();
 		return failure && !this.databases().some((database) => database.id === failure.databaseId) ? failure : null;
 	});
 
-	// Live progress events first, then the shell's own record: a counting step can run a long time
-	// between two reports, and a working index must not read as stopped in the gap.
+	// Live events first, then the shell's record: a counting step can run long between reports.
 	private job(card: LocalDatabaseCard | LocalPositionsCard): Omit<LocalIndexProgress, 'databaseId'> | null {
 		return this.bridge.indexing().find((one) => one.databaseId === card.id) ?? card.progress ?? null;
 	}
 
-	// Something runs in that tab (indexing, counting, a copy): its label shows the spinner.
 	working(tab: ResourceTab): boolean {
 		const cards: readonly (LocalDatabaseCard | LocalPositionsCard)[] =
 			tab === 'search' ? this.databases() : tab === 'positions' ? this.positionDatabases() : [];
@@ -163,7 +156,6 @@ export class AgentPageComponent {
 		return timeLeftLabel(job.secondsLeft - since);
 	}
 
-	// Set while the disk has little more room than the run still needs.
 	space(card: LocalDatabaseCard | LocalPositionsCard): string | null {
 		const room = this.job(card)?.space;
 		return room ? `needs ~${this.size(room.needed)}, ${this.size(room.free)} free` : null;
@@ -193,7 +185,6 @@ export class AgentPageComponent {
 		return percent === null ? 'Indexing' : `Indexing — ${percent}%`;
 	}
 
-	// One stage for the whole run: reading the games and counting are one percentage.
 	counting(positions: LocalPositionsCard): string | null {
 		const job = this.job(positions);
 		if (!job) {
@@ -229,7 +220,6 @@ export class AgentPageComponent {
 		void this.run('positions.add', `positions.add:${candidate.databaseId}`, { databaseId: candidate.databaseId });
 	}
 
-	// New games counted, or everything again after games were read again.
 	updatePositions(positions: LocalPositionsCard): void {
 		void this.run('positions.update', `positions.update:${positions.id}`, { positionsId: positions.id });
 	}
@@ -251,7 +241,6 @@ export class AgentPageComponent {
 		void this.run('db.import', 'db.import');
 	}
 
-	// Answers with the file written, or null when the save dialog was closed.
 	exportDatabase(database: LocalDatabaseCard): void {
 		void this.run('db.export', `db.export:${database.id}`, { databaseId: database.id }).then((file) => {
 			if (typeof file === 'string') {
@@ -268,7 +257,7 @@ export class AgentPageComponent {
 		void this.run('db.rebuild', `db.rebuild:${database.id}`, { databaseId: database.id });
 	}
 
-	// Offered here rather than done silently, unlike at start-up where an interrupted index resumes on its own.
+	// Offered here; at start-up an interrupted index resumes on its own.
 	resumeDatabase(database: LocalDatabaseCard): void {
 		void this.run('db.resume', `db.resume:${database.id}`, { databaseId: database.id });
 	}
@@ -280,7 +269,6 @@ export class AgentPageComponent {
 		});
 	}
 
-	// Its positions go with it: they cannot be read without its games.
 	async removeDatabase(database: LocalDatabaseCard): Promise<void> {
 		const positions = this.positionDatabases().find((one) => one.databaseId === database.id);
 		if (positions) {
@@ -331,8 +319,7 @@ export class AgentPageComponent {
 		this.selection.setDefaultEngine(engine.id);
 	}
 
-	// Always refreshes after the call: choosing a folder creates directories, choosing an engine
-	// interrogates a process, and neither response is the whole picture on its own.
+	// Always refreshes: neither a folder nor an engine response is the whole picture.
 	private async run(method: string, tag: string, params: Record<string, unknown> = {}): Promise<unknown> {
 		if (this.busy() !== null) {
 			return undefined;
@@ -346,7 +333,6 @@ export class AgentPageComponent {
 			return value;
 		} catch (error) {
 			this.failure.set(error instanceof Error ? error.message : String(error));
-			// The version notice, with its download link; it insists when this version is below the minimum.
 			if (error instanceof AgentError && error.code === 'NEWER_VERSION') {
 				this.updates.recheck();
 			}

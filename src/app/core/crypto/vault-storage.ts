@@ -1,4 +1,4 @@
-// IndexedDB holds the non-extractable CryptoKey: scripts can use it, never read its bytes.
+// Stored extractable: a password change after a reload re-wraps this key via exportKey.
 const DATABASE = 'premovedprep-vault';
 const STORE = 'keys';
 const RECORD = 'master';
@@ -16,7 +16,7 @@ export async function rememberKey(stored: StoredKey): Promise<void> {
 export async function recallKey(userId: number, keyId: string): Promise<CryptoKey | null> {
 	const stored = await withStore<StoredKey | undefined>('readonly', (store) => store.get(RECORD));
 
-	// A mismatch belongs to an ended session or a since-replaced key, so it is deleted, not returned.
+	// A mismatch is an ended session or replaced key: deleted, not returned.
 	if (!stored || stored.userId !== userId || stored.keyId !== keyId) {
 		if (stored) {
 			await forgetKey();
@@ -30,8 +30,7 @@ export async function forgetKey(): Promise<void> {
 	await withStore('readwrite', (store) => store.delete(RECORD));
 }
 
-// Every failure here answers undefined rather than throwing: this store is a convenience, and when
-// it is unavailable the application falls back to asking for the password again.
+// Failures return undefined: without this store the app asks for the password again.
 function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest): Promise<T | undefined> {
 	return new Promise<T | undefined>((resolve) => {
 		let database: IDBDatabase | null = null;

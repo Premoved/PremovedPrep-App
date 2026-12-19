@@ -1,6 +1,4 @@
-// Raw DEFLATE (RFC 1951) decoding, synchronous. The envelope's compressed values are a few
-// kilobytes each, and DecompressionStream costs more to set up per value than the decoding itself:
-// opening a collection of thousands of games spent most of its time building streams.
+// Raw DEFLATE (RFC 1951): DecompressionStream setup costs more than decoding small values.
 
 export class InflateError extends Error {
 	constructor(message: string) {
@@ -11,23 +9,19 @@ export class InflateError extends Error {
 
 const MAX_BITS = 15;
 
-// Length codes 257..285: base length and extra bits.
 const LENGTH_BASE = [
 	3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258,
 ];
 const LENGTH_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
 
-// Distance codes 0..29: base distance and extra bits.
 const DIST_BASE = [
 	1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145,
 	8193, 12289, 16385, 24577,
 ];
 const DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
 
-// The order code length code lengths are sent in, for a dynamic block.
 const CODE_LENGTH_ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
 
-/** A canonical Huffman code: how many codes of each length, and the symbols in code order. */
 interface Huffman {
 	readonly counts: Uint16Array;
 	readonly symbols: Uint16Array;
@@ -40,7 +34,7 @@ function huffman(lengths: ArrayLike<number>, from: number, count: number): Huffm
 	}
 	counts[0] = 0;
 
-	// Over-subscribed sets cannot be decoded; incomplete ones are allowed (a single distance code).
+	// Over-subscribed sets cannot decode; incomplete ones are allowed (a single distance code).
 	let left = 1;
 	for (let bits = 1; bits <= MAX_BITS; bits++) {
 		left = left * 2 - counts[bits];
@@ -103,7 +97,6 @@ class Reader {
 		return buffer & ((1 << need) - 1);
 	}
 
-	// Huffman codes are packed starting from their most significant bit.
 	decode(code: Huffman): number {
 		let value = 0;
 		let first = 0;
@@ -121,7 +114,6 @@ class Reader {
 		throw new InflateError('Invalid Huffman code');
 	}
 
-	// A stored block starts on a byte boundary.
 	align(): void {
 		this.bitBuffer = 0;
 		this.bitCount = 0;
@@ -176,7 +168,7 @@ class Output {
 		this.length += bytes.length;
 	}
 
-	// Byte by byte on purpose: a copy may overlap what it is producing (distance < length).
+	// Byte by byte: a copy may overlap its own output (distance < length).
 	copy(distance: number, length: number): void {
 		if (distance > this.length) {
 			throw new InflateError('Distance points before the start of the data');
@@ -264,7 +256,6 @@ function dynamicCodes(reader: Reader): [Huffman, Huffman] {
 	return [huffman(lengths, 0, literalCount), huffman(lengths, literalCount, distanceCount)];
 }
 
-/** Decodes raw DEFLATE data (no zlib or gzip header), as CompressionStream('deflate-raw') writes it. */
 export function inflateRaw(input: Uint8Array): Uint8Array {
 	const reader = new Reader(input);
 	const out = new Output(input.length * 4);

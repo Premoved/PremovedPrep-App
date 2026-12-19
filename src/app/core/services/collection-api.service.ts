@@ -26,33 +26,26 @@ import { CollectionChangesService } from '../sync/collection-changes.service';
 
 const OPEN_BATCH = 64;
 
-// Roughly a few large collections' worth; past it, the entries opened longest ago are dropped.
 const MAX_OPENED = 20_000;
 
 interface OpenedEntry {
 	readonly keyId: string | null;
-	// The ciphertext this was opened from: any change to the entry changes it.
 	readonly payload: string;
 	readonly itemType: ItemType;
 	readonly pgn: string;
 	readonly fields: ReturnType<typeof deriveFields>;
 }
 
-// Encryption boundary: every PGN and collection name is sealed before sending, opened after receiving.
+// Encryption boundary: PGNs and names are sealed before sending, opened after receiving.
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
 	private readonly http = inject(HttpClient);
 	private readonly vault = inject(VaultService);
-	// Every write below reports here, which is how a file mirroring the collection learns to follow it.
+	// Writes report here, so a mirroring file can follow them.
 	private readonly changes = inject(CollectionChangesService);
 	private readonly baseUrl = `${environment.apiBaseUrl}/collections`;
 
-	/**
-	 * Entries already decrypted in this tab, by id, with the exact ciphertext they came from. A row
-	 * whose payload is unchanged is not decrypted again: re-sorting, reloading after an edit or
-	 * coming back to a collection only opens what is new or changed. Memory only, never stored, and
-	 * emptied whenever the vault locks or changes key.
-	 */
+	/** Decrypted entries by id with their ciphertext: unchanged rows are not decrypted again. */
 	private readonly opened = new Map<number, OpenedEntry>();
 
 	constructor() {
@@ -83,7 +76,6 @@ export class CollectionApiService {
 		name: string,
 		icon: string,
 		color?: RepertoireColor | null,
-		// False when importing a file that already holds theory, to avoid seeding an empty main line ahead of it.
 		seedTrunk = true,
 	): Observable<CollectionSummary> {
 		return from(this.newFolderBody(kind, name, icon, color ?? null, seedTrunk)).pipe(
@@ -206,7 +198,7 @@ export class CollectionApiService {
 		);
 	}
 
-	// itemType is supplied by the caller, not derived here, so a mirrored file's own typing is kept.
+	// From the caller, so a mirrored file's own typing is kept.
 	addItems(
 		collectionId: number,
 		entries: readonly { itemType: ItemType; pgn: string }[],
@@ -322,7 +314,6 @@ export class CollectionApiService {
 		);
 	}
 
-	/** Files on this device under their own names, then cloud collections; a cloud name already taken gets " (cloud)". */
 	exportMixed(cloud: readonly CollectionSummary[], local: readonly LocalExportEntry[]): Observable<Blob> {
 		const contents$ =
 			cloud.length === 0 ? of([] as ItemDetail[][]) : forkJoin(cloud.map((c) => this.listDetails(c.id)));
@@ -374,7 +365,7 @@ export class CollectionApiService {
 				pgn: payload.pgn,
 				fields: deriveFields(parsePgn(payload.pgn)),
 			};
-			// Checked again after the await: the vault may have locked or changed key meanwhile.
+			// Checked again after the await: the vault may have locked or changed key.
 			if (this.vault.keyId() === keyId) {
 				this.remember(row.id, entry);
 			}
@@ -396,7 +387,6 @@ export class CollectionApiService {
 	private remember(id: number, entry: OpenedEntry): void {
 		this.opened.delete(id);
 		this.opened.set(id, entry);
-		// Oldest first, by insertion: a long session browsing many collections stays bounded.
 		while (this.opened.size > MAX_OPENED) {
 			const oldest = this.opened.keys().next().value;
 			if (oldest === undefined) {
@@ -406,8 +396,7 @@ export class CollectionApiService {
 		}
 	}
 
-	// In batches, not all at once: firing every decrypt in a large folder together blocks the tab,
-	// one at a time leaves it waiting on each. Order is kept; a row that cannot be opened is dropped.
+	// Batches: all at once blocks the tab, one by one waits on each. Unreadable rows are dropped.
 	private async openItems(rows: readonly ItemRow[]): Promise<ItemDetail[]> {
 		const opened: ItemDetail[] = [];
 		for (let start = 0; start < rows.length; start += OPEN_BATCH) {
@@ -418,7 +407,7 @@ export class CollectionApiService {
 					opened.push(result.value);
 					return;
 				}
-				// A locked vault would fail every row; rethrow rather than return a misleadingly empty list.
+				// A locked vault fails every row: rethrown rather than an empty list.
 				if (result.reason instanceof VaultLockedError) {
 					throw result.reason;
 				}
@@ -432,7 +421,6 @@ export class CollectionApiService {
 		return { ...row, name: await this.vault.open('collection-name', row.nameCipher) };
 	}
 
-	// Same rule as openItems: a bad row is dropped, a locked vault is rethrown.
 	private async openCollections(rows: readonly WireCollectionSummary[]): Promise<CollectionSummary[]> {
 		const opened: CollectionSummary[] = [];
 		for (const row of rows) {
@@ -485,7 +473,7 @@ export class CollectionApiService {
 	}
 }
 
-// Same set the server's fileName() stripped: characters Windows forbids in a path component.
+// Same set as the server's fileName(): characters Windows forbids.
 const FORBIDDEN_IN_FILE_NAME: ReadonlySet<string> = new Set(['\\', '/', ':', '*', '?', '"', '<', '>', '|']);
 
 function fileNameSafe(name: string): string {

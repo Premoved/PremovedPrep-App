@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 
-// Three answers because two are not always enough: a "Save changes?" dismiss is neither save nor discard.
+// Three answers: a "Save changes?" dismiss is neither save nor discard.
 export type ConfirmAnswer = 'confirm' | 'cancel' | 'dismiss';
 
 export interface ConfirmRequest {

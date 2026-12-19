@@ -1,12 +1,4 @@
-/**
- * Time controls, read the way players say them ("90 min + 30 sec") and written the way PGN stores
- * them ("5400+30"). A game keeps both: TimeControlName for people, TimeControl for software
- * (Lichess, ChessBase and the rest read only the second).
- *
- * TimeControl follows the PGN standard (section 9.6.1): periods separated by ":", each one
- * "moves/seconds" or "seconds", with "+increment" in seconds where the period has one. A single
- * period with no move count is written "seconds+increment", "600+0" included, as Lichess does.
- */
+// Time controls as players write them ("90 min + 30 sec") and as PGN stores them ("5400+30").
 
 export type TimeControlCategory = 'Classical' | 'Fast classical' | 'Rapid' | 'Blitz';
 
@@ -16,15 +8,7 @@ export interface TimeControlPreset {
 	readonly pgn: string;
 }
 
-/**
- * The time controls FIDE itself prescribes, from its current regulations:
- * - 120/40 + 30, +30 sec from move 41: World Championship Match 2024 and 2026, Candidates 2026.
- * - 90/40 + 30, +30 sec: Olympiad, World Cup and FIDE's other world events.
- * - 90 + 30: the traditional minimum for high-level classical events.
- * - 60 + 30 and 45 + 30: the shorter classical controls FIDE approved in 2026.
- * - 15 + 10 and 10 + 5: World Rapid Championship, and the rapid tie-breaks of the title events.
- * - 3 + 2: World Blitz Championship, and the blitz tie-breaks.
- */
+/** FIDE's prescribed time controls (current regulations). */
 export const FIDE_TIME_CONTROLS: readonly TimeControlPreset[] = [
 	{ category: 'Classical', name: '120 min / 40 moves + 30 min, +30 sec from move 41', pgn: '40/7200:1800+30' },
 	{ category: 'Classical', name: '90 min / 40 moves + 30 min, +30 sec', pgn: '40/5400+30:1800+30' },
@@ -44,36 +28,22 @@ export const TIME_CONTROL_CATEGORIES: readonly TimeControlCategory[] = [
 ];
 
 interface Period {
-	/** Moves this period is for; null for the rest of the game. */
 	readonly moves: number | null;
 	readonly seconds: number;
 	readonly increment: number;
 }
 
-// The largest values taken: anything above is a typo, not a time control.
+// Anything larger is a typo, not a time control.
 const MAX_SECONDS = 24 * 3600;
 const MAX_INCREMENT = 3600;
 const MAX_MOVES = 500;
 
-/**
- * The PGN TimeControl for a time control written as players write it, or null when the text is not
- * one: the text is then kept as the game's TimeControlName only.
- *
- * Understood:
- * - "15+10", "15 + 10", "15 min + 10 sec", "15' + 10\"": minutes, then an increment in seconds.
- * - "90 min", "90": one period, no increment.
- * - "90 min / 40 moves + 30 min + 30 sec", "90/40 + 30 + 30s": periods as FIDE writes them,
- *   minutes first and the moves after the slash; the last number is the increment when marked as
- *   seconds, or when it follows a period that already has its minutes.
- * - "... + 30 sec from move 41": an increment only from that move on.
- * - "30 sec + 1 sec": a period given in seconds.
- */
+/** PGN TimeControl for a player-written one, or null (then kept only as TimeControlName). */
 export function parseTimeControl(text: string): string | null {
 	const periods = periodsOf(text);
 	return periods === null ? null : pgnOf(periods);
 }
 
-/** The natural reading of a PGN TimeControl, or null when it is not one this module can read. */
 export function describeTimeControl(pgn: string | null | undefined): string | null {
 	const value = pgn?.trim();
 	if (!value) {
@@ -87,12 +57,11 @@ export function describeTimeControl(pgn: string | null | undefined): string | nu
 	return periods === null ? null : nameOf(periods);
 }
 
-/** What a game's header shows: its own name, else the reading of its TimeControl, else the tag as written. */
+/** The header shows: the game's own name, else the reading of its TimeControl, else the raw tag. */
 export function timeControlLabel(name: string | null | undefined, pgn: string | null | undefined): string | null {
 	return name?.trim() || describeTimeControl(pgn) || pgn?.trim() || null;
 }
 
-/** The PGN TimeControl a saved or chosen text stands for: a preset's own value, or the text read. */
 export function pgnForName(name: string): string | null {
 	const preset = FIDE_TIME_CONTROLS.find((one) => one.name === name.trim());
 	return preset ? preset.pgn : parseTimeControl(name);
@@ -103,9 +72,7 @@ type Unit = 'min' | 'sec' | 'moves' | null;
 interface Term {
 	readonly value: number;
 	readonly unit: Unit;
-	/** Moves after a slash: "90/40". */
 	readonly moves: number | null;
-	/** "from move 41". */
 	readonly fromMove: number | null;
 }
 
@@ -142,9 +109,7 @@ function periodsOf(text: string): Period[] | null {
 		terms.push(term);
 	}
 
-	// The increment is the last term when it is in seconds, or when a bare number follows a period
-	// for the rest of the game: "15+10", "90/40 + 30 + 30". After a period for a number of moves a
-	// bare number is the next period: "90/40 + 30".
+	// The last term is the increment when in seconds, or a bare number after the final period.
 	let increment = 0;
 	let fromMove: number | null = null;
 	const last = terms[terms.length - 1];
@@ -168,7 +133,6 @@ function periodsOf(text: string): Period[] | null {
 		if (term.unit === 'moves') {
 			return null;
 		}
-		// Every period but the last is for a number of moves.
 		if (at < terms.length - 1 && term.moves === null) {
 			return null;
 		}
@@ -186,7 +150,7 @@ function periodsOf(text: string): Period[] | null {
 	return valid(periods) ? periods : null;
 }
 
-// "+30 sec from move 41" can only be written in PGN when a period begins at move 41.
+// "+30 sec from move 41" is expressible in PGN only when a period begins at move 41.
 function startsAPeriod(terms: readonly Term[], fromMove: number): boolean {
 	let move = 1;
 	for (const term of terms) {
@@ -225,7 +189,7 @@ function termOf(part: string): Term | null {
 			return null;
 		}
 		moves = Number(found[3]);
-		// "40/90" is the American order, moves first: not guessed, kept as written.
+		// "40/90" (moves first) is not guessed: kept as written.
 		if (unit === null && found[4] === undefined && moves >= 60 && moves > value) {
 			return null;
 		}

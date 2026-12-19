@@ -95,7 +95,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 	private readonly selection = inject(AgentSelectionStore);
 
 	readonly game = input<string | undefined>(undefined);
-	// Which database the game id is from: a local search database's id, or "cloud". Without it, the chosen search database.
 	readonly db = input<string | undefined>(undefined);
 
 	private loadedGame?: string;
@@ -108,8 +107,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 
 	private loadedItem?: string;
 
-	// Forces the board to the repertoire's colour once per tab, on the first entry opened onto it;
-	// a manual flip after that is never overridden by a later navigation inside the same tab.
+	// The repertoire's colour once per tab; a later manual flip is never overridden.
 	private orientedForRepertoire = false;
 
 	private loadedReport?: string;
@@ -171,13 +169,11 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		return `${who} — as ${scope.color === 'b' ? 'Black' : 'White'}`;
 	});
 
-	// Strings, not ids: cloud siblings go in ?item=, local ones in ?local=; siblingsAre says which.
 	private readonly siblings = signal<readonly string[]>([]);
 	private readonly siblingsAre = signal<'cloud' | 'local'>('cloud');
 	private siblingsOf?: string;
 
 	readonly stepTargets = computed<{ previous: string | null; next: string | null }>(() => {
-		// A game from a search: the results it was opened from are its collection.
 		const game = this.game();
 		if (game) {
 			const listed = this.sequence.read();
@@ -220,10 +216,8 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 
 	readonly handleActive = signal(false);
 
-	// Below this pane width the board freezes and the pane scrolls.
 	private static readonly MIN_BOARD_PANE_PX = 370;
 
-	// First guess at the board pane's width, before the board has measured itself.
 	private static readonly BOARD_PANE_AT_MAX_PX = 767;
 
 	private dividerWidth(): number {
@@ -249,11 +243,9 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 	private draftTimer: ReturnType<typeof setTimeout> | null = null;
 	private draftRestored = false;
 
-	// Read once, at construction: a board off screen must keep writing to its own slot, not
-	// whichever tab happens to be on screen. Empty in a browser, where drafts fall back to the tab.
+	// Read once: an off-screen board keeps writing to its own draft slot.
 	private readonly tabSlot = this.tabs.owningTab;
 
-	// False: the last write failed, so quitting loses work.
 	private draftKept = true;
 
 	private scheduleDraft(): void {
@@ -263,7 +255,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		this.draftTimer = setTimeout(() => this.keepDraft(), 700);
 	}
 
-	// Called by the timer, and again by hasUnkeptWork() so the last few seconds before a close still count.
 	private keepDraft(): boolean {
 		this.draftTimer = null;
 
@@ -294,7 +285,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		return kept;
 	}
 
-	// True only when work would actually be lost: unsaved *and* the draft failed to write.
 	hasUnkeptWork(): boolean {
 		if (this.draftTimer !== null) {
 			clearTimeout(this.draftTimer);
@@ -311,7 +301,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		return line;
 	}
 
-	// Only restores a draft written for this same entry (or, with null, the tab's own blank board).
 	private restoreDraft(board: ChessBoardComponent, forItem: number | null): boolean {
 		const draft = this.drafts.read(this.tabSlot);
 		if (!draft || draft.itemId !== forItem) {
@@ -332,7 +321,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 	}
 
 	constructor() {
-		// Answers for its tab while detached (not destroyed) and off screen, which is the point of asking.
+		// Answers for its tab while detached and off screen.
 		this.tabs.claimTab(this.tabSlot, this);
 		inject(DestroyRef).onDestroy(() => this.tabs.releaseTab(this.tabSlot, this));
 
@@ -347,7 +336,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			untracked(() => this.scheduleDraft());
 		});
 
-		// A board opened with nothing in the URL is this tab's own analysis, from where it left off.
 		effect(() => {
 			const board = this.board();
 			if (!board || this.draftRestored || this.game() || this.item() || this.local()) {
@@ -374,7 +362,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		});
 
 		effect(() => {
-			// A followed line shows other positions than the one the engine's arrows are for.
+			// A followed line shows other positions than the engine's arrows are for.
 			const engine = this.follow.isActive() ? [] : this.engine.boardShapes();
 			this.board()?.setAutoShapes([...engine, ...this.report.boardShapes()]);
 		});
@@ -454,11 +442,10 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 					board.refresh();
 					this.openAtPly(board);
 					this.tree.markSaved();
-					// Unsaved work this tab left on the same entry takes precedence over what the server holds.
+					// This tab's unsaved work on the entry wins over the server's copy.
 					this.restoreDraft(board, Number(id));
 					this.loadSiblings(detail.collectionId);
 
-					// The board shows a cloud collection from here on.
 					this.openLocalEntry.set(null);
 					this.openItemType.set(detail.itemType);
 					if (detail.itemType === 'MAIN_LINE') {
@@ -484,8 +471,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 					this.openAtPly(board);
 					this.tree.markSaved();
 
-					// Type and colour: a .pgn carries no shelf, so the save dialog needs this to offer the
-					// right types, and the repertoire layer below needs it to attach model games.
+					// A .pgn carries no shelf: type and colour come from here.
 					this.openLocalEntry.set({
 						id,
 						kind: detail.kind,
@@ -506,7 +492,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		});
 	}
 
-	// Set only when the open entry came from a local file; null for a cloud entry or a database game.
 	readonly openLocalEntry = signal<LocalOpenEntry | null>(null);
 
 	private readonly openItemType = signal<ItemType | null>(null);
@@ -533,7 +518,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			if (!target) {
 				return;
 			}
-			// Only on the way in: a save must not pull the cursor back.
 			if (reopen) {
 				this.openAtPly(target);
 				this.tree.markSaved();
@@ -560,7 +544,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		});
 	}
 
-	// Same as loadSiblings, for a file: its entries are numbered by where they sit in it.
 	private loadLocalSiblings(collectionId: string): void {
 		const key = `local:${collectionId}`;
 		if (this.siblingsOf === key) {
@@ -636,7 +619,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			confirmLabel: 'Save',
 			cancelLabel: 'Discard',
 		});
-		// Cross or Escape: stay, work remains unsaved.
 		if (answer === 'dismiss') {
 			return false;
 		}
@@ -671,7 +653,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			this.collections.updateItem(itemId, pgn).subscribe({
 				next: () => {
 					this.tree.markSaved();
-					// A trunk's own moves may also be moves a model game plays, so the layer is re-read.
+					// A trunk's moves may also be a model game's, so the layer is re-read.
 					if (this.openItemType() === 'MAIN_LINE') {
 						this.refreshRepertoire(itemId);
 					}
@@ -737,8 +719,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		});
 	}
 
-	// Rewrites the entry where it sits, like Save on any open entry; no quota, nothing to seal, so
-	// the only failure is the file having moved, which is worth surfacing rather than swallowing.
 	private async quickSaveLocally(entryId: string): Promise<boolean> {
 		const headers = this.tree.headers();
 		const root = this.tree.root();
@@ -752,7 +732,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		try {
 			await this.localShelf.replaceEntry(entryId, pgn);
 			this.tree.markSaved();
-			// A trunk's own moves may also be moves a model game plays, so the layer is re-read.
+			// A trunk's moves may also be a model game's, so the layer is re-read.
 			if (this.openItemType() === 'MAIN_LINE') {
 				const links = await this.localShelf.repertoireTree(entryId).catch(() => null);
 				this.applyRepertoire(of(links), this.board(), false);
@@ -800,10 +780,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		this.publishOverlayBounds();
 	}
 
-	// A board opened from another page (a collection, a search, a report) was measured while the page was
-	// still settling, and the notation kept the room it took then, leaving the board smaller. Until the
-	// divider is moved, the split is worked out again from the start whenever the board pane grows taller
-	// or the page changes width, as on a board opened clean.
+	// Measured while the opening page settled: the notation width is recomputed once shown.
 	private relayoutObserver?: ResizeObserver;
 
 	private relayoutWhenTaller(mainEl: HTMLElement): void {
@@ -846,8 +823,6 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		style.setProperty('--board-overlay-bottom', `${Math.round(pane.bottom)}px`);
 	};
 
-	// The page stays exactly as it is; the engine is a process, and EngineConcurrencyStore decides
-	// whether it keeps running while this tab is not on screen.
 	onTabHidden(): void {
 		this.engine.setHidden(true);
 	}

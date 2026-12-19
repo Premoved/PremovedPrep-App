@@ -9,7 +9,6 @@ const { DatabaseSync } = require('node:sqlite');
 
 const { fold } = require('./layout');
 
-// The format of the list the server sends (PlayerListExport.FORMAT).
 const FORMAT = 1;
 
 const BATCH = 20_000;
@@ -44,10 +43,7 @@ CREATE INDEX alias_fide ON alias (fideId);
 CREATE TABLE meta (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
 `;
 
-/**
- * Downloads the server's player list and builds the offline copy from it, in a file of its own: the
- * one in use is replaced only once this one is whole.
- */
+/** Builds the offline list in its own file; the one in use is replaced only when complete. */
 async function build({ url, target, version }) {
 	fs.rmSync(target, { force: true });
 	const response = await fetch(url);
@@ -60,8 +56,7 @@ async function build({ url, target, version }) {
 	const db = new DatabaseSync(target);
 	try {
 		db.exec('PRAGMA page_size = 16384');
-		// MEMORY, not OFF: Electron opens databases in defensive mode, where OFF is ignored and every
-		// batch went through a journal file on disk, which made the build several times slower.
+		// MEMORY, not OFF: Electron's defensive mode ignores OFF and journals every batch to disk.
 		db.exec('PRAGMA journal_mode = MEMORY');
 		db.exec('PRAGMA synchronous = OFF');
 		db.exec(SCHEMA);
@@ -131,8 +126,7 @@ async function build({ url, target, version }) {
 			throw new Error('The player list arrived empty.');
 		}
 
-		// detail='none' and columnsize=0: a third smaller. LIKE is checked against the name itself
-		// anyway, and nothing here ranks by column size.
+		// detail='none', columnsize=0: a third smaller; nothing here ranks by column size.
 		db.exec(
 			`CREATE VIRTUAL TABLE player_text USING fts5(fold, content='player', content_rowid='fideId', tokenize='trigram', detail='none', columnsize=0)`,
 		);

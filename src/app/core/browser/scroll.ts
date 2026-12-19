@@ -8,7 +8,7 @@ export function scrollableAncestor(el: HTMLElement): HTMLElement | null {
 	return null;
 }
 
-/** Scrolls only `container`; unlike scrollIntoView, other ancestors' scroll positions are untouched. */
+/** Scrolls only `container`, unlike scrollIntoView, which scrolls every ancestor. */
 export function scrollIntoContainer(
 	container: HTMLElement,
 	target: HTMLElement,

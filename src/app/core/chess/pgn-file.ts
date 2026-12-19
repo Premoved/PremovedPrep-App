@@ -34,13 +34,12 @@ export function composePgnFile(options: PgnFileOptions): string {
 	pushIf(tags, 'Termination', headers.termination);
 	pushIf(tags, 'Annotator', annotator || headers.annotator);
 
-	// Whatever else the file arrived with; dropping it here is what made a copy lossy.
+	// Dropping these tags made copies lossy.
 	for (const [name, value] of Object.entries(headers.extra ?? {})) {
 		pushIf(tags, name, value);
 	}
 
-	// Only for a position other than the opening array: a FEN on the start position would tell a
-	// reader the game was set up rather than played (the convention Lichess exports also follow).
+	// Not on the start position: a FEN there reads as a set-up game (as in Lichess exports).
 	if (startFen && startFen !== DEFAULT_FEN) {
 		pushIf(tags, 'Variant', variantFor(headers.variant));
 		tags.push(['FEN', startFen]);
@@ -65,14 +64,13 @@ export function pgnFileName(headers: GameHeaders, title?: string | null): string
 	);
 }
 
-// The serialiser writes '*' when it has no result; a drawn/decided game ending in '*' reads to
-// other software as unfinished, so the real result is substituted here when there is one.
+// The serialiser writes '*', which other software reads as unfinished.
 function terminate(movetext: string, result: string): string {
 	const body = movetext.trimEnd();
 	return body.endsWith('*') && result !== UNFINISHED ? `${body.slice(0, -1)}${result}` : body;
 }
 
-// A file's own variant wins, unless it only says Standard, which a set-up position is not.
+// The file's variant wins, unless Standard: a set-up position is not.
 function variantFor(variant: string | undefined): string {
 	return variant && variant.toLowerCase() !== 'standard' ? variant : 'From Position';
 }

@@ -5,14 +5,12 @@ export type { ThemeName } from '../theme/themes';
 
 const STORAGE_KEY = 'premovedprep.theme';
 
-// The last theme used on each side, so the sidebar's sun/moon button returns to it.
 const LAST_LIGHT_KEY = 'premovedprep.theme.lastLight';
 const LAST_DARK_KEY = 'premovedprep.theme.lastDark';
 
 const THEME_CLASSES = THEMES.map((theme) => `theme-${theme.id}`);
 
-// Light is the default everywhere: it is what :root carries in styles.css, so first paint is
-// already light before this has run. Every other theme is a choice, never inferred from the OS.
+// Light is :root's theme in styles.css, so first paint matches; never inferred from the OS.
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
 	readonly theme = signal<ThemeName>(DEFAULT_THEME);
@@ -23,7 +21,6 @@ export class ThemeService {
 		this.apply(this.read(STORAGE_KEY) ?? DEFAULT_THEME);
 	}
 
-	/** Swaps to the other side of light/dark, landing on whichever theme was last used there. */
 	toggle(): void {
 		const goingDark = this.scheme() === 'light';
 		const remembered = this.read(goingDark ? LAST_DARK_KEY : LAST_LIGHT_KEY);
@@ -37,8 +34,7 @@ export class ThemeService {
 		this.apply(theme);
 	}
 
-	// Called when a session ends: without this the next account on this machine inherits the theme
-	// of the one that just left, having chosen nothing.
+	// On sign-out, or the next account on this machine inherits the theme.
 	reset(): void {
 		this.apply(DEFAULT_THEME);
 	}
@@ -70,7 +66,7 @@ export class ThemeService {
 		try {
 			localStorage.setItem(key, value);
 		} catch {
-			// Private mode, or the quota is full: the theme still applies for this session.
+			// Storage unavailable: applies for this session only.
 		}
 	}
 }

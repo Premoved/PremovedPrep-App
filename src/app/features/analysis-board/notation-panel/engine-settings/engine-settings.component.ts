@@ -94,8 +94,7 @@ export class EngineSettingsComponent {
 		this.engine.updateSettings({ hashMb: this.hashSteps()[readSlider(event)] });
 	}
 
-	// Board-local only, deliberately not saved as the default: a second board is meant to be
-	// able to run a different engine.
+	// Not saved as default: a second board may run a different engine.
 	onEngine(event: Event): void {
 		const value = (event.target as HTMLSelectElement).value;
 		if (value.startsWith('local:')) {

@@ -1,6 +1,6 @@
 import { withLegacyNames } from '../chess/pgn-metadata';
 
-// Only the PGN is sealed; every column is derived from its tags.
+// Only the PGN is sealed; columns derive from its tags.
 export interface ItemPayload {
 	readonly pgn: string;
 }
@@ -8,7 +8,6 @@ export interface ItemPayload {
 interface StoredPayload {
 	readonly v: number;
 	readonly pgn: string;
-	// Written by builds that kept a title and an author beside the PGN; read, never written.
 	readonly title?: string | null;
 	readonly author?: string | null;
 }
@@ -28,7 +27,7 @@ export function readPayload(text: string): ItemPayload {
 		throw new Error('This entry is stored in a form this version cannot read');
 	}
 
-	// Rejects an entry written by a future version rather than silently misreading it.
+	// Rejects a future version's entry rather than misreading it.
 	if (typeof parsed?.pgn !== 'string' || typeof parsed.v !== 'number' || parsed.v > VERSION) {
 		throw new Error('This entry is stored in a form this version cannot read');
 	}
@@ -36,7 +35,6 @@ export function readPayload(text: string): ItemPayload {
 	return { pgn: withLegacyNames(parsed.pgn, parsed.title, parsed.author) };
 }
 
-// Sealed in the browser: the server holds no key.
 export const EMPTY_MAIN_LINE_PGN = `[Event "Main line"]
 [Site "?"]
 [Date "????.??.??"]

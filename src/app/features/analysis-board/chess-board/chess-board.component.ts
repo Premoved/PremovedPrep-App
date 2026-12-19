@@ -750,8 +750,7 @@ export class ChessBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 
 	showTooltip(event: Event): void {
 		const held = event.type === 'contextmenu';
-		// On a touch screen the first long press on a button is followed by the events a first tap brings
-		// (mouseenter, focus): they must not turn the held label into a hover one, which touch screens hide.
+		// After a first long press, the tap events must not turn the label into a hover one.
 		if (!held && this.tooltip()?.held) return;
 		this.showTooltipFor(event.currentTarget as HTMLElement, held);
 		if (!held) return;
@@ -785,7 +784,7 @@ export class ChessBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 		});
 	}
 
-	// A label held by a long press stays its full time: lifting the finger (mouseleave, blur) does not close it.
+	// A label held by a long press stays its full time: lifting the finger does not close it.
 	hideTooltip(force = false): void {
 		if (!force && this.tooltip()?.held && this.tooltipTimeout) return;
 		if (this.tooltipTimeout) {
@@ -808,7 +807,7 @@ export class ChessBoardComponent implements OnInit, AfterViewInit, OnDestroy {
 		if (pgn) this.copyToClipboard(pgn, this.isPgnCopied);
 	}
 
-	// composePgnFile adds the header roster and a start FEN; the serializer's movetext() alone omits both.
+	// composePgnFile adds the roster and a start FEN; the serializer's movetext() omits both.
 	private exportPgn(): string {
 		const store = this.boardTree();
 		const root = store?.root();

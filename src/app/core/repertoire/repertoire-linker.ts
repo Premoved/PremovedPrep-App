@@ -2,12 +2,10 @@ import { CollectionSummary, ItemDetail } from '../models/collection.model';
 import { PgnTreeNode, childByUci, mainlineOf, parsePgnTree, pathOf } from '../chess/pgn-tree';
 import { RepertoireAttachment, RepertoireBranch, RepertoireGame, RepertoireTree } from '../models/repertoire.model';
 
-// A model game attaches at the deepest trunk position it shares before playing a move the
-// trunk does not have; positions are keyed by EPD since nothing is precomputed server-side.
+// Positions are keyed by EPD: nothing is precomputed server-side.
 interface TrunkIndex {
 	readonly root: PgnTreeNode;
 	readonly byPosition: Map<string, PgnTreeNode[]>;
-	/** Depth-first, first child first - the order the client draws them in. */
 	readonly order: Map<PgnTreeNode, number>;
 }
 
@@ -58,7 +56,6 @@ export function buildRepertoireTree(
 	};
 }
 
-// The deepest fit on this trunk, provided no other trunk fits deeper (a tie is drawn on both).
 function placeOn(walk: Walk, trunkId: number, indexes: ReadonlyMap<number, TrunkIndex>): Fit | null {
 	let best: Fit | null = null;
 	let here: Fit | null = null;
@@ -76,7 +73,6 @@ function placeOn(walk: Walk, trunkId: number, indexes: ReadonlyMap<number, Trunk
 		}
 	}
 
-	// A tie is drawn on every trunk that ties, not just the deepest one.
 	if (best === null || here === null || here.ply < best.ply) {
 		return null;
 	}
@@ -92,7 +88,6 @@ function fitOn(walk: Walk, trunk: TrunkIndex): Fit | null {
 			continue;
 		}
 		for (const node of nodes) {
-			// Past the last move there is nothing left to follow.
 			const leaves = ply === walk.moves.length || childByUci(node, walk.moves[ply]) === undefined;
 			if (!leaves) {
 				continue;
@@ -124,7 +119,7 @@ function attachmentsFor(placements: readonly { walk: Walk; node: PgnTreeNode; pl
 		attachments.push({ path: pathOf(node), games: ending, branches });
 	}
 
-	// Shallowest first, so a client drawing them in order never forward-references.
+	// Shallowest first, so drawing in order never forward-references.
 	return attachments.sort((left, right) => left.path.length - right.path.length);
 }
 
@@ -150,7 +145,6 @@ function expand(walkers: readonly { walk: Walk; ply: number }[]): {
 	for (const [uci, group] of byMove) {
 		if (group.length === 1) {
 			const only = group[0];
-			// The branch node is the position after this move.
 			branches.push({ uci, games: [cardFor(only.walk, only.ply + 1)], children: [] });
 			continue;
 		}
@@ -180,7 +174,7 @@ function cardFor(walk: Walk, ply: number): RepertoireGame {
 	};
 }
 
-// Only the mainline: an annotator's side lines are commentary, not games to attach separately.
+// Mainline only: side lines are commentary, not games to attach.
 function walkOf(item: ItemDetail): Walk {
 	const root = parsePgnTree(item.pgn, item.startFen);
 	const line = mainlineOf(root);

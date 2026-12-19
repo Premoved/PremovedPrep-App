@@ -9,8 +9,7 @@ const NONCE_BYTES = 12;
 const RAW = 0;
 const DEFLATE = 1;
 
-// Half of what binds an envelope in place (see associatedData): GCM alone proves the ciphertext is
-// unaltered but not that it belongs where it was found, so opening it requires naming key and purpose.
+// With associatedData, binds an envelope to its key and purpose; GCM alone only proves integrity.
 export type EnvelopePurpose = 'item' | 'collection-name' | 'wrap:password' | 'wrap:recovery';
 
 export class EnvelopeError extends Error {
@@ -52,8 +51,7 @@ export async function open(key: CryptoKey, keyId: string, purpose: EnvelopePurpo
 			fromBase64Url(parts[2]),
 		);
 	} catch {
-		// One message for every failure mode: distinguishing "wrong key" from "altered ciphertext"
-		// would tell an attacker which one they hit.
+		// One message for all failures: telling wrong key from altered data would help an attacker.
 		throw new EnvelopeError('This could not be decrypted with the key for this account');
 	}
 
@@ -64,8 +62,7 @@ export function isEnvelope(value: string | null | undefined): boolean {
 	return typeof value === 'string' && /^pmp1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(value);
 }
 
-// Binds the ciphertext to the key and field it was sealed for, so a value moved to another field or
-// re-encrypted under a different key fails as authentication rather than decrypting successfully.
+// A value moved to another field or key fails authentication instead of decrypting.
 function associatedData(keyId: string, purpose: EnvelopePurpose): Bytes {
 	return utf8(`${PREFIX}|${keyId}|${purpose}`);
 }
@@ -74,7 +71,7 @@ async function pack(plaintext: string): Promise<Bytes> {
 	const body = utf8(plaintext);
 	const compressed = await deflate(body);
 
-	// Only kept when it actually helps: short values (a folder name) come out longer compressed.
+	// Kept only when smaller: short values grow when compressed.
 	if (compressed === null || compressed.length >= body.length) {
 		return prefixed(RAW, body);
 	}
@@ -109,8 +106,7 @@ function prefixed(marker: number, body: Uint8Array): Bytes {
 	return out;
 }
 
-// Compression is an optimisation, never a requirement: any failure (API missing, stream refusing)
-// answers null and the value is sealed uncompressed instead.
+// Optional: any failure returns null and the value is sealed uncompressed.
 async function deflate(body: Bytes): Promise<Bytes | null> {
 	if (typeof CompressionStream === 'undefined') {
 		return null;
@@ -122,8 +118,7 @@ async function deflate(body: Bytes): Promise<Bytes | null> {
 	}
 }
 
-// The fast path: decoded in place, without a stream per value. Anything it cannot decode goes to
-// the browser's own decoder below, which then decides; this never turns bad data into an answer.
+// Fast path; anything it cannot decode goes to the browser's decoder, never a wrong answer.
 function expandNow(body: Uint8Array): Bytes | null {
 	try {
 		return inflateRaw(body) as Bytes;
@@ -132,8 +127,7 @@ function expandNow(body: Uint8Array): Bytes | null {
 	}
 }
 
-// Unlike deflate(), a compressed value that will not expand must surface as an error, not be
-// papered over; only the API being absent (not a decompression failure) returns null here.
+// A value that will not expand is an error; only a missing API returns null.
 async function inflate(body: Uint8Array): Promise<Bytes | null> {
 	if (typeof DecompressionStream === 'undefined') {
 		return null;
@@ -143,8 +137,7 @@ async function inflate(body: Uint8Array): Promise<Bytes | null> {
 
 async function pump(through: GenericTransformStream, body: Uint8Array): Promise<Bytes> {
 	const writer = through.writable.getWriter();
-	// Not awaited before reading starts: backpressure means a write large enough to fill the
-	// transform's queue would block waiting on a reader that has not been started yet.
+	// Not awaited before reading: a large write would block on a reader not yet started.
 	void writer.write(body).then(
 		() => writer.close(),
 		() => undefined,

@@ -3,12 +3,11 @@ import { inject } from '@angular/core';
 import { catchError, tap, throwError } from 'rxjs';
 import { ConnectivityService } from '../browser/connectivity.service';
 
-// Exported because NotificationService matches on this text to attach a sign-in action.
+// NotificationService matches this text to attach a sign-in action.
 export const SIGN_IN_REQUIRED = 'You need to be signed in to continue.';
 
 export const LAST_RESORT = 'Something went wrong. Please try again.';
 
-// Exported so a caller can tell a missing connection from a server that does not answer.
 export const NO_CONNECTION = 'No internet connection. Check your connection and try again.';
 const NOT_REACHED = 'PremovedPrep could not be reached. Check your connection and try again.';
 const SERVER_DOWN = 'PremovedPrep cannot be reached right now. Please try again in a few minutes.';
@@ -33,8 +32,7 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 			}
 		}),
 		catchError((err: unknown) => {
-			// The desktop app's own proxy answers 502 when it could not reach the API at all; that is the
-			// same as a request that never left the machine, so it gets status 0 and the offline wording.
+			// The desktop proxy's 502 for an unreachable API counts as offline (status 0).
 			const unreachable = unreachableBy(err);
 			const status = unreachable !== null ? 0 : err instanceof HttpErrorResponse ? err.status : 0;
 			if (unreachable === 'network' || (status === 0 && offline())) {
@@ -49,7 +47,6 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
 type Unreachable = 'network' | 'server';
 
-// Set by shell/local-server.js on the 502 it answers when the request to the API failed.
 const UNREACHABLE_HEADER = 'X-PremovedPrep-Unreachable';
 
 function unreachableBy(err: unknown): Unreachable | null {
@@ -85,7 +82,6 @@ function describe(err: unknown, unreachable: Unreachable | null): string {
 	}
 
 	switch (err.status) {
-		// Angular reports a request that never reached anything (no network, DNS, CORS) as status 0.
 		case 0:
 			return offline() ? NO_CONNECTION : NOT_REACHED;
 		case 400:
@@ -106,8 +102,7 @@ function describe(err: unknown, unreachable: Unreachable | null): string {
 			return 'Please check what you entered and try again.';
 		case 429:
 			return 'Too many attempts. Please wait a moment and try again.';
-		// Cloudflare's answers when it cannot reach the server behind it (520-530), and the server's
-		// own proxy's when the API is not up (502, 504): nothing was wrong with the request.
+		// Cloudflare 520-530 and our proxy's 502/504: the server is down, the request was fine.
 		case 502:
 		case 504:
 			return SERVER_DOWN;
@@ -129,12 +124,12 @@ function describe(err: unknown, unreachable: Unreachable | null): string {
 	}
 }
 
-// Reliable only for "offline": the browser never reports this false while a connection works.
+// Reliable only for "offline": never false while a connection works.
 function offline(): boolean {
 	return typeof navigator !== 'undefined' && navigator.onLine === false;
 }
 
-// Only problem+json wording written by this API; a plain-text body is never shown to the user.
+// Only this API's problem+json wording; a plain-text body is never shown.
 function readDetail(err: HttpErrorResponse): string | null {
 	const body: unknown = err.error;
 	if (!body || typeof body !== 'object') {

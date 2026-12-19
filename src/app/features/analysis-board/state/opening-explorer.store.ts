@@ -35,20 +35,17 @@ export class OpeningExplorerStore {
 
 	readonly isEmpty = computed(() => this._status() === 'ready' && this._data().moves.length === 0);
 
-	// A player's tree reads the search database; the opening tree, the position database.
 	readonly noDatabase = computed(() => (this._scope() ? this.selection.noDatabase() : this.selection.noPositions()));
 
-	// Positions already fetched, so stepping back and forth does not re-query.
 	private readonly cache = new Map<string, OpeningTree>();
 	private static readonly CACHE_LIMIT = 200;
 
-	// Monotonic; only the newest request may write the signals below.
+	// Monotonic: only the newest request may write the signals below.
 	private requestId = 0;
 
 	private readonly channel = queryChannel('opening-tree');
 	private settle: ReturnType<typeof setTimeout> | null = null;
 
-	// Which databases the cached positions were read from, search and positions. Null is the archive on the server.
 	private readFrom: string | null = null;
 
 	private chosen(): string {
@@ -56,7 +53,7 @@ export class OpeningExplorerStore {
 	}
 
 	constructor() {
-		// Cache keyed on the resolved databases, not the stored ids: they resolve to null until the catalogue loads.
+		// Keyed on resolved databases: stored ids resolve to null until the catalogue loads.
 		effect(() => {
 			const chosen = this.chosen();
 			untracked(() => {
@@ -69,13 +66,12 @@ export class OpeningExplorerStore {
 		});
 
 		effect(() => {
-			// Read first and return early: a closed tab does not track the position.
+			// Read first: a closed tab must not track the position.
 			if (!this._active()) {
 				return;
 			}
 
-			// Nothing to ask until the local catalogue resolves; asking earlier would hit the
-			// server's archive instead of the selected local database.
+			// Waits for the local catalogue; earlier it would query the server's archive instead.
 			if (this.bridge.embedded() && !this.bridge.catalogueLoaded()) {
 				return;
 			}
@@ -85,7 +81,6 @@ export class OpeningExplorerStore {
 				return;
 			}
 
-			// Another database selected: the cache is dropped and the position read again from it.
 			const chosen = this.chosen();
 			untracked(() => {
 				if (chosen !== this.readFrom) {
@@ -110,7 +105,6 @@ export class OpeningExplorerStore {
 		this._scope.set(scope);
 	}
 
-	// Nothing to read from: the panel says so instead of showing a failure.
 	private clear(): void {
 		this.cancelSettle();
 		this.requestId++;
@@ -135,7 +129,6 @@ export class OpeningExplorerStore {
 		this._error.set(null);
 
 		const scope = this._scope();
-		// A player's tree is computed, not looked up: stepping through moves asks only for where it stops.
 		if (scope) {
 			this.settle = setTimeout(() => {
 				this.settle = null;
@@ -177,7 +170,7 @@ export class OpeningExplorerStore {
 
 	private remember(fen: string, tree: OpeningTree): void {
 		if (this.cache.size >= OpeningExplorerStore.CACHE_LIMIT) {
-			// Map iterates in insertion order, so the first key is the oldest entry.
+			// Map keeps insertion order: the first key is the oldest.
 			const oldest = this.cache.keys().next();
 			if (!oldest.done) {
 				this.cache.delete(oldest.value);
@@ -187,7 +180,6 @@ export class OpeningExplorerStore {
 	}
 }
 
-// The server's own message when there is one; otherwise a generic fallback.
 function reasonFor(failure: unknown): string {
 	const message = failure instanceof Error ? failure.message.trim() : '';
 	return message.length > 0 ? message : 'The game database is not reachable.';

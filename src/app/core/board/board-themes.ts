@@ -1,16 +1,14 @@
 export interface BoardTheme {
 	readonly id: string;
 	readonly name: string;
-	/** Square colours. For a textured board, the texture's average tones: shown until it loads. */
+	/** For a textured board, its average tones: shown until it loads. */
 	readonly light: string;
 	readonly dark: string;
-	/** A whole-board image under public/, fetched by tools/fetch-lichess-boards.mjs. */
 	readonly image?: string;
 }
 
 export const DEFAULT_BOARD_THEME = 'brown';
 
-// The classic Lichess boards: three flat colourings and two of its wood textures.
 export const BOARD_THEMES: readonly BoardTheme[] = [
 	{ id: 'brown', name: 'Brown', light: '#f0d9b5', dark: '#b58863' },
 	{ id: 'blue', name: 'Blue', light: '#dee3e6', dark: '#8ca2ad' },
@@ -19,7 +17,6 @@ export const BOARD_THEMES: readonly BoardTheme[] = [
 	{ id: 'maple', name: 'Maple', light: '#ebd2a3', dark: '#c79a62', image: 'board/maple.jpg' },
 ];
 
-// Boards that were offered before, mapped to the nearest one still offered.
 const RETIRED_BOARD_THEMES: Readonly<Record<string, string>> = {
 	default: 'brown',
 	walnut: 'wood',

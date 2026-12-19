@@ -4,18 +4,11 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const { powerSaveBlocker } = require('electron');
 
-// Keeps the computer from going to sleep on its own while databases are busy; the screen may still turn off.
-//
-// On Windows, Electron's 'prevent-app-suspension' asks only for PowerRequestExecutionRequired, which
-// does not keep a Modern Standby computer awake: when the screen turns off it goes to standby and
-// Windows pauses the application. What does is a PowerRequestSystemRequired request. Node cannot call
-// PowerSetRequest itself, so a small PowerShell process makes the request and holds it until it is
-// stopped, or until the application ends and its input closes (a crash included).
-// On battery, Windows still ends the request 5 minutes after the sleep timeout.
+// Keeps the computer awake while databases are busy; the screen may still turn off.
 
 const REASON = 'PremovedPrep is indexing or copying a database';
 
-// PowerCreateRequest with version 0 and flag 1 (a simple reason string); type 1 is PowerRequestSystemRequired.
+// PowerCreateRequest version 0, flag 1 (simple reason); type 1 is PowerRequestSystemRequired.
 const SCRIPT = `
 $ErrorActionPreference = 'Stop'
 Add-Type -Namespace PremovedPrep -Name Power -MemberDefinition @'
@@ -46,8 +39,7 @@ function powershellPath() {
 	return path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 }
 
-// Where the request cannot be made: macOS and Linux, where this is enough, or a Windows where the
-// helper failed, where it is better than nothing.
+// Fallback where the request cannot be made (macOS, Linux, or a failed Windows helper).
 function block() {
 	if (blocker === null) {
 		blocker = powerSaveBlocker.start('prevent-app-suspension');

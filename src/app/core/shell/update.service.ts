@@ -24,7 +24,7 @@ export class UpdateService {
 		setInterval(() => this.check(), RECHECK_MS);
 	}
 
-	// Again now, rather than at the next interval: something this version cannot open needs a newer one.
+	// Again now: something this version cannot open needs a newer one.
 	recheck(): void {
 		if (this.current !== null) {
 			this.check();
@@ -38,13 +38,11 @@ export class UpdateService {
 				this.refreshPlayerList(release);
 			},
 			error: () => {
-				// Offline, or the server is older than this endpoint: nothing to announce.
+				// Offline, or a server older than this endpoint: nothing to announce.
 			},
 		});
 	}
 
-	// With every version check, the player list for working offline: the app downloads it in the
-	// background when the server has a newer one, and keeps the last one it has otherwise.
 	private refreshPlayerList(release: AppRelease): void {
 		const list = release.playerList;
 		if (!list || !this.bridge.embedded()) {
@@ -53,7 +51,7 @@ export class UpdateService {
 		this.bridge
 			.request('players.update', {
 				version: list.version,
-				// Absolute: the download runs in the shell, which has no page to resolve '/api' against.
+				// Absolute: the download runs in the shell, which has no page to resolve '/api'.
 				url: new URL(`${environment.apiBaseUrl}${list.url}`, window.location.href).toString(),
 				format: list.format,
 			})
@@ -87,9 +85,7 @@ export class UpdateService {
 	}
 }
 
-// Hosts the "Download" link may lead to. Anything else from the server is ignored, not opened.
-// premovedprep.com redirects to prep.premoved.com; the server links there while copies older than 1.0.0,
-// which accept nothing else, are still installed.
+// Only these hosts may be opened from "Download"; anything else from the server is ignored.
 const DOWNLOAD_HOSTS = new Set(['prep.premoved.com', 'premovedprep.com', 'www.premovedprep.com', 'github.com']);
 
 function trustedDownload(url: string | null | undefined): string | null {
@@ -101,7 +97,7 @@ function trustedDownload(url: string | null | undefined): string | null {
 	}
 }
 
-// Anything unparsable compares as equal, so a typo on the server never tells anybody to update.
+// Unparsable compares as equal, so a server typo never tells anybody to update.
 export function compareVersions(a: string, b: string): number {
 	const left = parse(a);
 	const right = parse(b);

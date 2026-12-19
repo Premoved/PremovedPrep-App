@@ -4,17 +4,14 @@ const { DatabaseSync } = require('node:sqlite');
 
 const { fold, nameKey } = require('./layout');
 
-// "Bîtă", typed with its diacritics, leads with the player it is the nickname of (PlayerSearchController).
 const NICKNAME = 'bîtă';
 const NICKNAMED = 1263293;
 
-// The players with the rating at the edge of a page that are ranked by likeness: past this many,
-// the rest keep name order.
+// Past this many players at the page's edge rating, the rest keep name order.
 const TIE_LIMIT = 20_000;
 
 const SUMMARY = 'fideId, name, federation, title, standardRating';
 
-/** One read-only connection to the offline player list. */
 class Reader {
 	constructor(file) {
 		this.db = new DatabaseSync(file, { readOnly: true });
@@ -26,11 +23,7 @@ class Reader {
 	}
 }
 
-/**
- * The same answer as GET /api/players/search: the nickname, then a bare FIDE id, then names that
- * contain the text, ignoring case and diacritics, by standard rating, then by likeness (pg_trgm's
- * similarity), then by name.
- */
+/** Same answer as GET /api/players/search. */
 function search(reader, { q, limit }) {
 	const query = typeof q === 'string' ? q.trim() : '';
 	if (query.length === 0) {
@@ -69,7 +62,7 @@ function push(results, row) {
 function byName(db, query, limit) {
 	const folded = fold(query);
 	const pattern = `%${folded}%`;
-	// The trigram index answers three letters or more; shorter text is looked for in rating order.
+	// The trigram index answers three letters or more; shorter text goes by rating.
 	const match = [...folded].length >= 3 ? 'fideId IN (SELECT rowid FROM player_text WHERE fold LIKE ?)' : 'fold LIKE ?';
 
 	const first = db
@@ -79,7 +72,6 @@ function byName(db, query, limit) {
 		return [];
 	}
 
-	// Every rating above the last one on the page is there whole; the last one may go on past it.
 	const edge = first.length < limit ? undefined : first[first.length - 1].standardRating;
 	let rows = first;
 	if (edge !== undefined) {
@@ -109,7 +101,7 @@ function rating(row) {
 	return row.standardRating ?? -1;
 }
 
-/** pg_trgm's similarity(): shared trigrams over all trigrams of the two, words padded as it pads them. */
+/** pg_trgm's similarity(), padding words as it does. */
 function similarity(left, right) {
 	const one = trigrams(left);
 	const two = trigrams(right);
@@ -135,7 +127,6 @@ function trigrams(text) {
 	return out;
 }
 
-/** The same answer as GET /api/search/player/{id}, but for the games in the archive, which are the server's. */
 function profile(reader, { fideId }) {
 	const row = reader.db.prepare('SELECT * FROM player WHERE fideId = ?').get(Number(fideId));
 	if (!row) {
@@ -169,7 +160,6 @@ function profile(reader, { fideId }) {
 	};
 }
 
-/** The same answer as GET /api/search/player/{id}/identity: the player's names and learned spellings. */
 function identity(reader, { fideId }) {
 	const id = Number(fideId);
 	const names = [

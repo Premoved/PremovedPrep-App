@@ -6,7 +6,6 @@ const ASSET_ROOT = 'sound/';
 export type BoardSound = 'move' | 'capture' | 'castle';
 
 export function soundForSan(san: string): BoardSound {
-	// SAN marks castling as O-O/O-O-O, with an optional check or mate suffix.
 	if (/^O-O(-O)?[+#]?$/.test(san)) {
 		return 'castle';
 	}
@@ -25,7 +24,7 @@ export class MoveSoundService {
 	private context: AudioContext | null = null;
 	private gain: GainNode | null = null;
 	private readonly buffers = new Map<BoardSound, AudioBuffer>();
-	// In-flight decodes, so a held key does not start the same download twice.
+	// In-flight decodes: a held key must not start the same download twice.
 	private readonly loading = new Map<BoardSound, Promise<AudioBuffer | null>>();
 
 	async load(): Promise<void> {
@@ -33,8 +32,7 @@ export class MoveSoundService {
 			const response = await fetch(`${baseUrl()}${MANIFEST}`, { cache: 'no-cache' });
 			if (!response.ok) return;
 
-			// The dev server's SPA fallback answers a missing file with index.html; .json() below
-			// throws on that, which the catch below treats the same as no manifest.
+			// The dev server serves index.html for a missing file; .json() then throws.
 			const body = (await response.json()) as { sounds?: Record<string, unknown> };
 			const declared = body.sounds;
 			if (!declared || typeof declared !== 'object') return;

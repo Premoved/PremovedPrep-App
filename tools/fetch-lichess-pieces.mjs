@@ -9,12 +9,9 @@ const SOURCE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public
 
 const FILES = ['wP', 'wN', 'wB', 'wR', 'wQ', 'wK', 'bP', 'bN', 'bB', 'bR', 'bQ', 'bK'];
 
-// Only sets whose licence permits commercial redistribution, per lila's COPYING.md; CC BY-NC-SA and
-// non-free sets are deliberately absent. Adding one here is a licensing decision - see THIRD-PARTY.md.
+// Only sets licensed for commercial redistribution (lila COPYING.md); see THIRD-PARTY.
 const SETS = ['cburnett', 'chessnut', 'fantasy', 'merida', 'spatial'];
 
-// Each set's licence text, written beside its artwork as LICENSE.txt. The MIT and Apache texts are the
-// authors' own files (they carry the copyright line); NOTICE is copied too where the author ships one.
 const GPL_2 = { local: join(ROOT, 'licenses', 'GPL-2.0.txt') };
 const CHESS_ART = { url: 'https://raw.githubusercontent.com/maurimo/chess-art/main/LICENSE' };
 const LICENCES = {
@@ -28,7 +25,7 @@ const LICENCES = {
 	spatial: CHESS_ART,
 };
 
-// CI does not need the artwork: the build is verified, not deployed. Set only in the workflow.
+// CI verifies the build without deploying it, so it skips the artwork.
 if (process.env.PREMOVEDPREP_SKIP_ASSETS === '1') {
 	console.log('fetch-lichess-pieces: PREMOVEDPREP_SKIP_ASSETS=1, nothing fetched.');
 	process.exit(0);
@@ -113,7 +110,6 @@ async function main() {
 		try {
 			result = await fetchSet(set);
 		} catch (error) {
-			// One unreachable set must not stop the rest, or the build.
 			result = { set, status: 'failed', detail: error instanceof Error ? error.message : String(error) };
 		}
 		const suffix = result.detail ? ` (${result.detail})` : '';
@@ -138,7 +134,7 @@ async function main() {
 	console.log('Artwork belongs to its authors. Per-set licences are in THIRD-PARTY.md.');
 }
 
-// The manifest is always written, so a failure here degrades the piece list rather than failing the build.
+// Always written: a failure degrades the piece list instead of failing the build.
 await main().catch((error) => {
 	console.error(`fetch-lichess-pieces: ${error instanceof Error ? error.message : error}`);
 });

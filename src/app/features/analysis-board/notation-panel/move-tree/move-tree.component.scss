@@ -461,7 +461,7 @@
 	}
 }
 
-/* Fixed place for the user's own main lines: one at a time, with a pager when several reach here. */
+/* The user's own main lines: one at a time, with a pager when several reach here. */
 .rp-book {
 	display: flex;
 	flex-direction: column;

@@ -31,7 +31,7 @@ export class SearchPageComponent implements AfterViewInit {
 	];
 
 	constructor() {
-		// The address follows the opponent on screen (see OpponentSearchComponent.writeUrl), so the title does too.
+		// The address follows the opponent on screen (see writeUrl), and the title with it.
 		effect(() => {
 			const player = this.opponentSearch()?.profile();
 			if (!player) {
@@ -48,10 +48,8 @@ export class SearchPageComponent implements AfterViewInit {
 		});
 	}
 
-	// Reads the route once from the snapshot rather than subscribing: reacting to every param
-	// change would fight a later search for someone else.
+	// Read once from the snapshot: reacting to every param change would fight a later search.
 	ngAfterViewInit(): void {
-		// /search/opponent/<slug> from a link, or /search?opponent=<fideId> as a tab writes it back.
 		const query = this.route.snapshot.queryParamMap;
 		const slug = this.route.snapshot.paramMap.get('slug') ?? query.get('opponent');
 		const fideId = slug === null ? null : fideIdFromSlug(slug);

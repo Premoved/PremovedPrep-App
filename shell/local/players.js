@@ -15,7 +15,6 @@ const NO_LIST =
 	'are online.';
 const DOWNLOADING = 'The FIDE player list is still downloading. Search opponent will work offline when it finishes.';
 
-// Next to the databases: in Local AppData on Windows, as the large files the app makes.
 function playersFolder(userData) {
 	if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
 		return path.join(process.env.LOCALAPPDATA, 'PremovedPrep', 'Players');
@@ -23,8 +22,7 @@ function playersFolder(userData) {
 	return path.join(userData, 'players');
 }
 
-// The renderer names the URL, so the shell fetches only from where the list is served: the app's
-// own local server (which proxies the API) or the API itself; a development build also allows loopback.
+// The renderer names the URL, so only the app's local server or the API itself are fetched.
 function fromOwnServer(url) {
 	if (typeof url !== 'string') {
 		return false;
@@ -50,12 +48,7 @@ function packaged() {
 	}
 }
 
-/**
- * The FIDE player list kept for working offline: Search opponent reads it when the server cannot
- * be reached. The server builds it after each monthly FIDE import; the app checks for a newer one
- * every time it checks for a newer version of itself, and replaces its copy only once the new one
- * is whole. Without a connection the last list it has is used, however old.
- */
+/** Offline FIDE player list for Search opponent; rebuilt by the server monthly. */
 class PlayerList {
 	constructor(userData, emit) {
 		this.folder = playersFolder(userData);
@@ -68,7 +61,6 @@ class PlayerList {
 		);
 	}
 
-	/** The list kept, or null: { version, players, builtAt }. */
 	status() {
 		if (!fs.existsSync(this.file)) {
 			return null;
@@ -96,7 +88,6 @@ class PlayerList {
 		}
 	}
 
-	/** Starts fetching the server's list when it is newer than the one kept; returns at once. */
 	update({ version, url, format } = {}) {
 		if (typeof version !== 'string' || !fromOwnServer(url) || format !== FORMAT) {
 			return this.status();

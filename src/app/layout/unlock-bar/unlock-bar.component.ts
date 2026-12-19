@@ -4,10 +4,7 @@ import { SessionService } from '../../core/auth/session.service';
 import { UnlockPrompt } from '../../core/auth/unlock-prompt.service';
 import { PasswordRevealDirective } from '../../shared/password-reveal/password-reveal.directive';
 
-/**
- * Logged in to Premoved elsewhere (premoved.com, PremovedTactics), but not yet in this browser on this
- * site: the files are encrypted with the password, so it is asked once, here, without a new sign-in.
- */
+/** Signed in elsewhere: the files need the password once here, without a new sign-in. */
 @Component({
 	selector: 'app-unlock-bar',
 	standalone: true,
@@ -28,7 +25,6 @@ export class UnlockBarComponent {
 	private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
 	constructor() {
-		// The field takes the focus as soon as it appears, and again when switching to the Recovery Code.
 		effect(() => {
 			this.kind();
 			if (this.prompt.expanded()) {

@@ -12,7 +12,7 @@ export class TablebaseService {
 	private readonly http = inject(HttpClient);
 
 	probe(fen: string): Observable<TablebaseResult | null> {
-		// HttpParams rather than string concatenation: a FEN contains characters that must be encoded.
+		// HttpParams: a FEN contains characters that must be encoded.
 		return this.http.get<TablebaseResult | null>(`${environment.apiBaseUrl}/tablebase`, {
 			params: new HttpParams().set('fen', fen),
 		});

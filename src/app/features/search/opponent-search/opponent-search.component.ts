@@ -50,8 +50,6 @@ export type ResultPanel = 'games' | 'tree' | 'report';
 	selector: 'app-opponent-search',
 	standalone: true,
 	imports: [GameResultsComponent, DatePickerComponent, OpponentExplorerComponent, AdvancedReportComponent],
-	// The Advanced Report is built once per search and kept with the page; its cards can move the
-	// Player's Opening Tree to their position.
 	providers: [AdvancedReportCache, OpeningTreeLink],
 	templateUrl: './opponent-search.component.html',
 	styleUrl: './opponent-search.component.scss',
@@ -68,7 +66,7 @@ export class OpponentSearchComponent {
 	private readonly route = inject(ActivatedRoute);
 	private readonly reports = inject(AdvancedReportCache);
 	readonly treeLink = inject(OpeningTreeLink);
-	// Read in the constructor: the tab this page belongs to, even after another tab becomes active.
+	// Read in the constructor: this page's tab, even after another tab becomes active.
 	private readonly ownTab = this.tabs.owningTab;
 	private readonly notify = inject(NotificationService);
 	private readonly viewport = inject(ViewportService);
@@ -112,9 +110,6 @@ export class OpponentSearchComponent {
 			this.loadPreview();
 		});
 
-		// The opponent on screen is read again from the database now selected, games list and report
-		// alike; this is also what corrects a search that ran before the local catalogue had loaded.
-		// Signing in or out with no local database chosen changes it too: 'none' is no database at all.
 		let readFrom: number | 'none' | null | undefined;
 		effect(() => {
 			const chosen = this.selection.noDatabase() ? 'none' : (this.selection.database()?.id ?? null);
@@ -131,7 +126,6 @@ export class OpponentSearchComponent {
 			});
 		});
 
-		// A card in the Advanced report asked for its position in the Player's Opening Tree.
 		effect(() => {
 			if (this.treeLink.target()) {
 				untracked(() => this.selectPanel('tree'));
@@ -145,7 +139,6 @@ export class OpponentSearchComponent {
 		this.selection.noDatabase() ? NO_DATABASE : 'No games in the archive match this search.',
 	);
 
-	// Why the latest games did not load, when a local database says why (still indexing, counting...).
 	private readonly previewError = signal<string | null>(null);
 
 	readonly previewPlaceholder = computed(() =>
@@ -162,8 +155,7 @@ export class OpponentSearchComponent {
 		{ id: 'report', label: 'Advanced report' },
 	];
 
-	// The tree and the report are created the first time they are opened, then kept: switching panels
-	// leaves each where it was, and the report is not built again.
+	// Created on first open, then kept: switching panels leaves each as it was.
 	readonly opened = signal<ReadonlySet<ResultPanel>>(new Set<ResultPanel>(['games']));
 
 	selectPanel(panel: ResultPanel): void {
@@ -172,8 +164,7 @@ export class OpponentSearchComponent {
 		this.writeUrl();
 	}
 
-	// The tab's address carries the search, so switching back, reopening the app or reloading opens the
-	// same opponent. It stays on the route the page was opened with: a tab reattaches its page only there.
+	// The tab's address carries the search, so switching back or reloading opens it again.
 	private writeUrl(): void {
 		const scope = this.scope();
 		if (!scope) {
@@ -205,7 +196,6 @@ export class OpponentSearchComponent {
 
 	private readonly foldRequested = signal(false);
 
-	// The Search button folds the search section away, so the results show; the round button brings it back.
 	searchAndFold(): void {
 		this.search();
 		if (this.hasResults()) {
@@ -333,7 +323,7 @@ export class OpponentSearchComponent {
 			this.panel.set(panel);
 			this.opened.update((opened) => new Set([...opened, panel]));
 		}
-		// Resolves by id rather than the name autocomplete, which searches text and could match someone else.
+		// By id, not the name autocomplete, which could match someone else.
 		this.api.playerProfile(fideId).subscribe({
 			next: (profile) => {
 				const player: PlayerSuggestion = {
@@ -355,7 +345,6 @@ export class OpponentSearchComponent {
 
 	private selectAllOnClick = false;
 
-	// With an opponent already picked, the first click selects the whole text, so typing replaces it.
 	onQueryFocus(input: HTMLInputElement): void {
 		if (this.picked()) {
 			this.selectAllOnClick = true;
@@ -452,8 +441,6 @@ export class OpponentSearchComponent {
 		this.prepareReport();
 	}
 
-	// Built in the background as soon as the opponent is known, so the Advanced report opens ready.
-	// Only when the repertoire can be read here: signed in, with the vault unlocked.
 	private prepareReport(): void {
 		const scope = this.scope();
 		// Not before the local catalogue resolves: the selected database would read as none.
@@ -496,7 +483,7 @@ export class OpponentSearchComponent {
 	private loadPreview(): void {
 		this.previewLoading.set(true);
 
-		// Guards against an older request's response landing after a newer preview load.
+		// An older response must not land after a newer preview load.
 		const request = ++this.previewRequestId;
 
 		this.api.recent(this.sort(), this.ascending()).subscribe({
@@ -508,7 +495,6 @@ export class OpponentSearchComponent {
 			},
 			error: (error: unknown) => {
 				if (request !== this.previewRequestId) return;
-				// A local database answers with a sentence for the user; the server's errors keep the usual line.
 				this.previewError.set(error instanceof Error && error.message ? error.message : null);
 				this.previewRows.set([]);
 				this.previewLoading.set(false);
@@ -530,7 +516,6 @@ export class OpponentSearchComponent {
 		if (!scope) {
 			return;
 		}
-		// Nothing to read from: the results say so instead of a failure notice.
 		if (this.selection.noDatabase()) {
 			this.loadRequestId++;
 			this.rows.set([]);
@@ -541,7 +526,7 @@ export class OpponentSearchComponent {
 		}
 		this.loading.set(true);
 
-		// Guards against an older request's response landing after a newer load.
+		// An older response must not land after a newer load.
 		const request = ++this.loadRequestId;
 
 		this.api
@@ -611,7 +596,6 @@ export class OpponentSearchComponent {
 	}
 }
 
-// The offline player list says why it cannot answer: not downloaded yet, or still downloading.
 function playerListMessage(err: unknown): string | null {
 	return err instanceof AgentError && err.code === 'NOT_FOUND' ? err.message : null;
 }
@@ -629,8 +613,7 @@ function describe(player: PlayerSuggestion): string {
 	return parts.join(' · ');
 }
 
-// The query field displays "id · title · name · federation · rating" (see describe below);
-// only the id segment is re-resolved on search.
+// The field shows "id · title · name · federation · rating"; only the id is parsed back.
 function resolvableQuery(raw: string): string {
 	const [first] = raw.split('·');
 	return first.trim();

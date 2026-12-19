@@ -112,7 +112,7 @@ h1 {
 		font-size: 0.8rem;
 	}
 
-	// em, not px: tracks the browser's text size. One line whenever both labels fit; two only when they cannot.
+	// em, not px: tracks the browser's text size; two lines only when both labels cannot fit.
 	@media (max-width: 17.5em) {
 		.mode-toggle button {
 			white-space: normal;

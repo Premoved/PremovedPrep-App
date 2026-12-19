@@ -17,7 +17,6 @@ export class OpeningExplorerService {
 	private readonly selection = inject(AgentSelectionStore);
 	private readonly auth = inject(AuthService);
 
-	// Opening tree and Games list read the chosen position database, or the Cloud database.
 	openingTree(fen: string, channel?: string): Observable<OpeningTree> {
 		const local = this.selection.positions();
 		if (local) {
@@ -27,7 +26,7 @@ export class OpeningExplorerService {
 			return noDatabase();
 		}
 
-		// HttpParams rather than string concatenation: a FEN contains characters that must be encoded.
+		// HttpParams: a FEN contains characters that must be encoded.
 		return this.http.get<OpeningTree>(`${environment.apiBaseUrl}/opening-tree`, {
 			params: new HttpParams().set('fen', fen),
 		});
@@ -68,7 +67,6 @@ export class OpeningExplorerService {
 		});
 	}
 
-	// databaseId: the local search database the id belongs to; null for the Cloud database.
 	game(id: number, databaseId: number | null): Observable<GameDetail> {
 		if (databaseId !== null) {
 			return from(this.bridge.request<GameDetail>('db.game', { databaseId, gameId: id }));
@@ -81,7 +79,6 @@ export class OpeningExplorerService {
 	}
 }
 
-// Signed out with no local database chosen: the Cloud database is not open, and there is no other.
 function noDatabase(): Observable<never> {
 	return throwError(() => new Error(NO_DATABASE));
 }

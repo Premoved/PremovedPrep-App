@@ -3,16 +3,12 @@ import { readDeviceCapabilities, recommendedHashMb, recommendedThreads } from '.
 import { DEFAULT_ENGINE_ID, engineById } from './engine-catalogue';
 import type { EngineSettings } from '../../features/analysis-board/state/engine.store';
 
-/**
- * The values a board's engine starts with: Full strength takes what the device can give (the recommended
- * threads and hash, searching until stopped), Battery saver less. They are only where a board starts: its
- * engine settings still change them.
- */
+/** Starting engine settings per profile; a board can still change its own. */
 export type EngineProfile = 'full' | 'saver';
 
 const SAVER = { threads: 2, hashMb: 64, searchSeconds: 30 } as const;
 
-// The desktop app starts with Full strength; the mobile app changes this to 'saver' (PremovedPrep-mobile).
+// The mobile app patches this to 'saver'.
 const DEFAULT_PROFILE: EngineProfile = 'full';
 
 const KEY = 'premovedprep.engineProfile';
@@ -20,7 +16,6 @@ const KEY = 'premovedprep.engineProfile';
 export interface ProfileValues {
 	readonly threads: number;
 	readonly hashMb: number;
-	/** Infinity: until stopped. */
 	readonly searchSeconds: number;
 }
 
@@ -30,7 +25,6 @@ export class EngineProfileStore {
 
 	readonly profile = this._profile.asReadonly();
 
-	/** What the chosen profile gives a board on this device, alone (a second board shares them). */
 	readonly values = computed<ProfileValues>(() => {
 		const capabilities = readDeviceCapabilities();
 		const engine = engineById(DEFAULT_ENGINE_ID);
@@ -42,7 +36,6 @@ export class EngineProfileStore {
 		return this._profile() === 'saver' ? limit(full) : full;
 	});
 
-	/** Seconds a search stops after, or null: until stopped. */
 	readonly stopsAfter = computed(() => {
 		const seconds = this.values().searchSeconds;
 		return Number.isFinite(seconds) ? seconds : null;
@@ -53,11 +46,10 @@ export class EngineProfileStore {
 		try {
 			localStorage.setItem(KEY, profile);
 		} catch {
-			// Storage unavailable: the choice holds until the app closes.
+			// Storage unavailable: kept until the app closes.
 		}
 	}
 
-	/** The settings a board starts with, under the chosen profile. */
 	apply(settings: EngineSettings): EngineSettings {
 		return this._profile() === 'saver' ? { ...settings, ...limit(settings) } : settings;
 	}

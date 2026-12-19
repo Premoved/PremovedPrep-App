@@ -40,7 +40,7 @@ import { FormValidationDirective } from '../../shared/form-validation/form-valid
 
 const MENU_FOOTPRINT = { width: 200, height: 44 };
 
-// Clears the horizontal scrollbar, which overlaps the list's last visible pixels.
+// Clears the horizontal scrollbar, which overlaps the list's last pixels.
 const ROW_CLEARANCE_PX = 24;
 
 const MIN_PREVIEW_PX = 300;
@@ -51,7 +51,7 @@ const HANDLE_MARGIN_PX = 24;
 
 const LIST_GUTTER_PX = 20;
 
-// Matches the preview-sheet-up keyframe duration in the stylesheet.
+// Matches the preview-sheet-up animation in the stylesheet.
 const SHEET_ENTER_MS = 240;
 
 const DRAG_THRESHOLD_PX = 8;
@@ -59,10 +59,8 @@ const DRAG_THRESHOLD_PX = 8;
 interface LocalColumn {
 	readonly key: string;
 	readonly label: string;
-	// The same sorts as a collection in the cloud; MANUAL here is the order of the file.
 	readonly sort: ItemSortKey;
 	readonly align: 'left' | 'right' | 'center';
-	/** Null leaves the width binding unset, so the column stretches to fill remaining space. */
 	readonly width: number | null;
 	readonly minWidth: number;
 }
@@ -84,13 +82,11 @@ const COLUMNS: readonly LocalColumn[] = [
 
 interface PlacedEntry {
 	readonly entry: LocalFolderEntry;
-	// Where it sits in the file: the "#" column, and the order a MANUAL sort restores.
 	readonly position: number;
 }
 
 interface LocalRow {
 	readonly entry: LocalFolderEntry;
-	// Study and main-line badges are drawn in another colour; the row itself is the same for every type.
 	readonly altBadge: boolean;
 	readonly badge: string;
 	readonly number: string;
@@ -166,7 +162,6 @@ export class LocalCollectionViewComponent {
 	readonly availableTypes = computed<readonly ItemType[]>(() => ITEM_TYPES_BY_KIND[this.kind()]);
 
 	readonly backLink = computed(() => (this.kind() === 'REPERTOIRE' ? '/repertoire' : '/library'));
-	// Back to the shelf the file is on: the Library, or the Repertoire of its colour.
 	readonly backPath = this.backLink;
 	readonly backQuery = computed(() =>
 		this.kind() === 'REPERTOIRE' && this.collection()?.color === 'b' ? { side: 'b' } : null,
@@ -178,12 +173,9 @@ export class LocalCollectionViewComponent {
 
 	readonly selected = computed(() => this.entries().find((entry) => entry.id === this.selectedId()) ?? null);
 
-	// Ctrl/Shift-clicked entries, as in ChessBase; empty means the one open in the preview is the selection.
 	readonly picked = signal<ReadonlySet<string>>(new Set());
-	// Where a Shift-click range starts: the last entry clicked without Shift.
 	private anchor: string | null = null;
 
-	// In the order on screen.
 	readonly actionIds = computed<readonly string[]>(() => {
 		const chosen = this.picked();
 		if (chosen.size > 0) {
@@ -197,7 +189,6 @@ export class LocalCollectionViewComponent {
 
 	readonly actionCount = computed(() => this.actionIds().length);
 
-	// One type among the chosen entries: they can all be changed to the other type of the shelf.
 	readonly retagTarget = computed(() => {
 		const ids = new Set(this.actionIds());
 		const types = new Set(
@@ -217,7 +208,6 @@ export class LocalCollectionViewComponent {
 
 	readonly tableMinWidth = COLUMNS.reduce((total, column) => total + column.minWidth, 0);
 
-	// Sorting only reorders the rows on screen; the file itself is never rewritten by it.
 	readonly sort = signal<ItemSortKey>('MANUAL');
 	readonly ascending = signal<boolean | undefined>(undefined);
 
@@ -295,7 +285,6 @@ export class LocalCollectionViewComponent {
 		})),
 	);
 
-	// As in a cloud collection: the first click uses the column's natural direction, the next flips it.
 	sortBy(key: ItemSortKey): void {
 		if (key === 'MANUAL') {
 			this.setSort('MANUAL');
@@ -360,12 +349,10 @@ export class LocalCollectionViewComponent {
 	readonly handleOffset = signal<number | null>(null);
 	readonly handleActive = signal(false);
 
-	// On mobile the preview is a full-screen sheet; reserving its desktop width overflows the page.
 	readonly listGutterRight = computed(() =>
 		this.preview() && !this.viewport.isMobile() ? this.previewWidth() + LIST_GUTTER_PX : LIST_GUTTER_PX,
 	);
 
-	// In the order on screen, so Previous and Next follow the sort.
 	private readonly selectedIndex = computed(() => {
 		const id = this.selectedId();
 		return id === null ? -1 : this.ordered().findIndex((entry) => entry.id === id);
@@ -443,7 +430,7 @@ export class LocalCollectionViewComponent {
 	onSheetPointerMove(event: PointerEvent): void {
 		if (this.sheetDragFrom === null || event.pointerId !== this.sheetPointerId) return;
 
-		// No pointerup arrived (e.g. released outside the window); end the drag here.
+		// No pointerup (released outside the window): end the drag here.
 		if (event.pointerType === 'mouse' && event.buttons === 0) {
 			this.onSheetPointerUp();
 			return;
@@ -508,7 +495,7 @@ export class LocalCollectionViewComponent {
 		try {
 			const [collection, entries] = await Promise.all([this.shelf.collection(kind, id), this.shelf.entries(id)]);
 			this.collection.set(collection);
-			// Entry ids are positions in the file: after any change they may name other games.
+			// Entry ids are file positions: after any change they may name other games.
 			this.picked.set(new Set());
 			this.anchor = null;
 			this.entries.set(entries);
@@ -549,7 +536,7 @@ export class LocalCollectionViewComponent {
 		this.select(entry);
 	}
 
-	// Shift-click picks a range of rows; without this it would also select their text.
+	// Otherwise Shift-click also selects the rows' text.
 	onRowMouseDown(event: MouseEvent): void {
 		if (event.shiftKey) {
 			event.preventDefault();
@@ -573,7 +560,6 @@ export class LocalCollectionViewComponent {
 		});
 	}
 
-	// Shift: everything between the anchor and here, in the order on screen; with Ctrl, added to what is picked.
 	private pickRange(id: string, adding: boolean): void {
 		const order = this.ordered().map((entry) => entry.id);
 		const from = order.indexOf(this.anchor ?? this.selectedId() ?? id);
@@ -757,7 +743,6 @@ export class LocalCollectionViewComponent {
 
 		this.busy.set(true);
 		try {
-			// One read of the file for any number of entries.
 			const details = new Map((await this.shelf.detailsOrFail(this.id())).map((detail) => [detail.id, detail]));
 			const pgns = ids.map((id) => details.get(id)?.pgn);
 			if (pgns.some((pgn) => pgn === undefined)) {
@@ -793,14 +778,13 @@ export class LocalCollectionViewComponent {
 			if (pgn.trim().length === 0) {
 				return;
 			}
-			// A pasted game is a new game: it gets its own uid, not the original's.
+			// A pasted game is new: its own uid, not the original's.
 			await this.shelf.append(this.id(), withoutTags(pgn, [UID_TAG]), {});
 
-			// Removes the source entries only after the append succeeds, so a failure loses nothing.
+			// Sources removed only after the append succeeds, so a failure loses nothing.
 			if (!contents.copy && contents.from && contents.from.collectionId !== this.id()) {
 				await removeCutEntries(this.shelf, this.notify, contents.from);
 			}
-			// A cut from a cloud collection moves the entries here: the cloud rows go too.
 			if (!contents.copy && cloudItems.length > 0) {
 				await this.removeCloudItems(cloudItems);
 			}
@@ -834,7 +818,6 @@ export class LocalCollectionViewComponent {
 		}
 	}
 
-	// Rewrites each entry with the new type in its own tag; a paired file follows in the cloud through the mirror.
 	async retagSelected(): Promise<void> {
 		const ids = this.actionIds();
 		const target = this.retagTarget();
@@ -891,7 +874,6 @@ export class LocalCollectionViewComponent {
 		}
 	}
 
-	// From the context menu: the whole selection when the entry is part of it, otherwise that entry alone.
 	removeFromMenu(entry: LocalFolderEntry): void {
 		if (this.picked().size > 1 && this.picked().has(entry.id)) {
 			this.closeMenu();
@@ -938,7 +920,7 @@ export class LocalCollectionViewComponent {
 			.catch((error: Error) =>
 				this.notify.error(isOffline(error) ? 'No internet connection. Cannot push to cloud.' : error.message),
 			)
-			// Reloaded either way: a failed push may still have changed the file (its uids).
+			// Reloaded either way: a failed push may still have changed the file or the cards.
 			.finally(() => {
 				this.pushing.set(false);
 				void this.load(this.kind(), this.id());
@@ -947,7 +929,6 @@ export class LocalCollectionViewComponent {
 
 	startDraft(): void {
 		this.closeMenu();
-		// A game unless asked otherwise: a study hides its moves until they are revealed.
 		const itemType: ItemType = this.kind() === 'LIBRARY' ? 'GAME' : this.availableTypes()[0];
 		this.draft.set({ itemType, white: '', black: '', pgn: '', fen: '' });
 	}
@@ -998,7 +979,6 @@ export class LocalCollectionViewComponent {
 		} else {
 			pgn = `[Event "?"]\n[Result "*"]\n\n*\n`;
 		}
-		// Typed names win over a pasted file's own, as they would in Game data.
 		pgn = withTag(withTag(pgn, 'White', draft.white), 'Black', draft.black);
 
 		this.saving.set(true);

@@ -23,9 +23,9 @@ export class PasswordRevealDirective implements OnInit, OnDestroy {
 		this.renderer.appendChild(wrapper, this.input);
 
 		const button = this.renderer.createElement('button') as HTMLButtonElement;
-		// Not 'submit': this button lives inside forms and must not trigger their default submit.
+		// Not 'submit': it sits inside forms.
 		this.renderer.setAttribute(button, 'type', 'button');
-		// Off the tab order: a keyboard user tabbing from the field expects the submit button next.
+		// Off the tab order: tabbing from the field should reach submit next.
 		this.renderer.setAttribute(button, 'tabindex', '-1');
 		this.renderer.addClass(button, 'password-reveal');
 		button.innerHTML = ICON;
@@ -44,7 +44,7 @@ export class PasswordRevealDirective implements OnInit, OnDestroy {
 		this.shown = !this.shown;
 		this.renderer.setAttribute(this.input, 'type', this.shown ? 'text' : 'password');
 		this.describe();
-		// Changing the input's type moves focus off it in some browsers; put the caret back.
+		// Changing the type moves focus off the input in some browsers.
 		this.input.focus();
 	}
 

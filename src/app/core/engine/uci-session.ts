@@ -1,4 +1,4 @@
-// The UCI conversation as a state machine: handshake, options, search, stop, and the timeouts around each.
+// UCI as a state machine: handshake, options, search, stop, and the timeouts around each.
 export interface Timers {
 	set(run: () => void, ms: number): unknown;
 	clear(handle: unknown): void;

@@ -4,7 +4,7 @@ const HOLD_MS = 2500;
 const GAP_PX = 8;
 const EDGE_PX = 8;
 
-/** On touch screens, a long press on a button that shows no readable text labels it with its title. */
+/** On touch screens, a long press on an icon-only button labels it with its title. */
 @Injectable({ providedIn: 'root' })
 export class LongPressTooltipService {
 	private node: HTMLDivElement | null = null;

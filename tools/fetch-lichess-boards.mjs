@@ -7,12 +7,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TARGET = join(ROOT, 'public', 'board');
 const SOURCE = 'https://raw.githubusercontent.com/lichess-org/lila/master/public/images/board';
 
-// The textured boards src/app/core/board/board-themes.ts offers, as lila names them. lila's COPYING.md
-// licenses all of public/images/board to "the lila authors and pirouetti" under AGPL-3.0-or-later.
-// Adding one here is a licensing decision - see THIRD-PARTY.md.
+// lila licenses public/images/board under AGPL-3.0-or-later (COPYING.md).
 const BOARDS = ['wood.jpg', 'maple.jpg'];
 
-// CI does not need the artwork: the build is verified, not deployed. Set only in the workflow.
+// CI verifies the build without deploying it, so it skips the artwork.
 if (process.env.PREMOVEDPREP_SKIP_ASSETS === '1') {
 	console.log('fetch-lichess-boards: PREMOVEDPREP_SKIP_ASSETS=1, nothing fetched.');
 	process.exit(0);
@@ -46,13 +44,11 @@ async function main() {
 			await writeFile(join(TARGET, file), Buffer.from(await response.arrayBuffer()));
 			console.log(`downloaded ${file}`);
 		} catch (error) {
-			// One unreachable texture must not stop the build.
 			missing++;
 			console.log(`failed     ${file} (${error instanceof Error ? error.message : error})`);
 		}
 	}
 
-	// lila licenses the board images AGPL-3.0-or-later: the same text as this project's LICENSE.
 	if (!existing.includes('LICENSE.txt')) {
 		await copyFile(join(ROOT, 'LICENSE'), join(TARGET, 'LICENSE.txt'));
 		console.log('written    LICENSE.txt');

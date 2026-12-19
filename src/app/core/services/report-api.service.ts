@@ -14,7 +14,7 @@ import { AgentSelectionStore, NO_DATABASE } from '../agent/agent-selection.store
 import { AuthService } from './auth.service';
 import { SearchApiService } from './search-api.service';
 
-/** Overlay against the repertoire is built here, not on the server: only here is the repertoire readable. */
+/** Built here, not on the server: only here is the repertoire readable. */
 @Injectable({ providedIn: 'root' })
 export class ReportApiService {
 	private readonly http = inject(HttpClient);
@@ -26,9 +26,7 @@ export class ReportApiService {
 	private readonly auth = inject(AuthService);
 	private readonly baseUrl = `${environment.apiBaseUrl}/report`;
 
-	/** channel: a later report asked for on the same channel replaces this one while it reads local games. */
 	advanced(scope: OpponentScope, channel?: string): Observable<AdvancedReport> {
-		// Our colour is the opposite of the opponent's.
 		const ourColor: RepertoireColor = scope.color === 'b' ? 'w' : 'b';
 
 		return forkJoin({
@@ -49,8 +47,6 @@ export class ReportApiService {
 		);
 	}
 
-	// From the database selected in the app, like the games list and the opening tree beside it; the
-	// archive on the server only when none is selected.
 	private opponentGames(scope: OpponentScope, channel?: string): Observable<OpponentGames> {
 		const local = this.selection.database();
 		if (local) {
@@ -84,14 +80,12 @@ export class ReportApiService {
 		return this.http.get<OpponentGames>(`${this.baseUrl}/opponent-games`, { params });
 	}
 
-	// A local file mirroring a cloud collection is counted once, from the cloud, to avoid double-listing it.
-	// The collections' names and icons come along, for the cards that link back to these main lines.
+	// A file mirroring a cloud collection is counted once, from the cloud.
 	private trunks(color: RepertoireColor): Observable<{
 		trunks: ItemDetail[];
 		collections: Map<number, BookCollection>;
 		localEntries: Map<number, string>;
 	}> {
-		// Signed out, the repertoire is only the files on this computer.
 		const cloudShelf: Observable<CollectionSummary[]> = this.auth.isLoggedIn()
 			? this.collections.list('REPERTOIRE', color)
 			: of([]);

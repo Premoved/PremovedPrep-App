@@ -1,7 +1,4 @@
-// Builds a small search database and its positions, and checks every local query against a
-// brute-force answer from the same tables, on both paths of the games list (index probe and direct),
-// after preparing an index that lacked the sort indexes and the name list, and with the positions
-// kept in the file of the games, as before the split.
+// Checks every local query against a brute-force answer over a small generated database.
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -60,7 +57,6 @@ function pgn() {
 				.join('\n')}\n\n${text} ${tags.Result}\n`,
 		);
 	}
-	// Names and an event with diacritics, for the accent-insensitive search.
 	out.push(
 		'[Event "Çeşme Open 2020"]\n[Date "2020.05.05"]\n[White "Öztürk, Ali"]\n[Black "Müller, Karsten"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n',
 	);
@@ -194,7 +190,6 @@ function check(reader, raw, label) {
 		);
 	}
 
-	// Without the name list (an index not prepared yet) the match is on the text as written.
 	if (label !== 'unprepared') {
 		for (const q of ['ozturk', 'ÖZTÜRK', 'Öztürk, a']) {
 			same(
@@ -211,8 +206,6 @@ function check(reader, raw, label) {
 	}
 }
 
-// The game texts kept in the index: the same as the PGN, read without it, and copied into an
-// index made before they were kept, from a PGN with Windows line ends.
 async function checkTexts(directory) {
 	const crlf = path.join(directory, 'crlf.pgn');
 	fs.writeFileSync(crlf, pgn().split('\n').slice(0, 4000).join('\r\n'));
@@ -239,11 +232,10 @@ async function checkTexts(directory) {
 	same('texts as in the PGN', [...expected.values()], texts(reader));
 	reader.close();
 
-	// The PGN deleted: games still open and the report still has their moves.
 	fs.renameSync(crlf, `${crlf}.away`);
 	reader = new Reader(index);
 	same('texts without the PGN', [...expected.values()], texts(reader));
-	// Closed at once: Windows cannot delete the folder at the end while a handle is open.
+	// Closed at once: Windows cannot delete the folder while a handle is open.
 	const counted = new DatabaseSync(index, { readOnly: true });
 	const keys = counted
 		.prepare('SELECT whiteKey FROM game GROUP BY whiteKey ORDER BY COUNT(*) DESC LIMIT 1')
@@ -255,7 +247,6 @@ async function checkTexts(directory) {
 	reader.close();
 	fs.renameSync(`${crlf}.away`, crlf);
 
-	// An index from before the texts were kept: read from the PGN, then copied into it.
 	const legacy = new DatabaseSync(index);
 	legacy.exec(`DROP TABLE gametext; DELETE FROM meta WHERE key = 'gameTexts'`);
 	same('legacy isPrepared', false, isPrepared(legacy));
@@ -269,7 +260,6 @@ async function checkTexts(directory) {
 	same('legacy texts copied', [...expected.values()], texts(reader));
 	reader.close();
 
-	// The same, with the PGN already gone: preparing finishes and opening a game says why it cannot.
 	const gone = new DatabaseSync(index);
 	gone.exec(`DROP TABLE gametext; DELETE FROM meta WHERE key = 'gameTexts'`);
 	gone.close();
@@ -288,24 +278,17 @@ async function checkTexts(directory) {
 	reader.close();
 }
 
-// Players found as the server finds them: by the FIDE id a game carries, by name only where it carries
-// none. TWIC writes "Caruana,F", whose name key never meets the profile's "caruana|fabiano".
+// TWIC writes "Caruana,F", whose name key never meets the profile's: found by id.
 const FIDE_GAMES = [
 	['F1', 'Caruana,F', 'Ponkratov,P', '2020009', '4157800'],
 	['F2', 'Nepomniachtchi,I', 'Caruana,F', '4168119', '2020009'],
-	// No tag: "caruana" is learned from his tagged games.
 	['F3', 'Caruana,F', 'Someone,X', null, null],
-	// No tag, the profile's own spelling.
 	['F4', 'Caruana, Fabiano', 'Other, Guy', null, null],
-	// Tagged with another id: not his, whatever the name says.
 	['F5', 'Caruana, Fabiano', 'Other, Guy', '9999', null],
 	['F6', 'Carlsen,M', 'Someone,X', '1503014', null],
 	['F7', 'Carlsen,H', 'Someone,X', '1500000', null],
-	// "carlsen" belongs to two ids: neither learns it.
 	['F8', 'Carlsen,M', 'Someone,X', null, null],
-	// A name too short for a key, found by its spelling.
 	['F9', 'Li, Bo', 'Someone,X', null, null],
-	// 0 is no id, as on the server.
 	['F10', 'Caruana,F', 'Someone,X', '0', null],
 ];
 
@@ -322,7 +305,6 @@ function fidePgn() {
 const CARUANA = { fideId: 2020009, nameKeys: ['caruana|fabiano'], spellings: ['caruana, fabiano'] };
 const CARLSEN = { fideId: 1503014, nameKeys: ['carlsen|magnus'], spellings: ['carlsen, magnus'] };
 const LI_BO = { fideId: 8600001, nameKeys: [], spellings: ['li, bo'] };
-// The server unreachable: no names, the id alone.
 const CARUANA_OFFLINE = { fideId: 2020009, nameKeys: [], spellings: [] };
 
 function checkPlayers(reader, label, expected) {
@@ -358,7 +340,6 @@ async function checkFideIds(directory) {
 	same('search keeps the ids', [2020009, 4157800], [ids.whiteFideId, ids.blackFideId]);
 	reader.close();
 
-	// An index from before the ids were kept: found by name until prepared, then by id from the stored texts.
 	const old = new DatabaseSync(index);
 	old.exec('DROP INDEX game_white_fide; DROP INDEX game_black_fide');
 	old.exec('ALTER TABLE game DROP COLUMN whiteFideId; ALTER TABLE game DROP COLUMN blackFideId');
@@ -371,7 +352,6 @@ async function checkFideIds(directory) {
 		['Caruana offline', CARUANA_OFFLINE, 'w', []],
 	]);
 	reader.close();
-	// Moved away: the ids come out of the texts kept in the index, not out of the PGN.
 	fs.renameSync(file, `${file}.away`);
 	await build({ index, prepareOnly: true, sources: [], maxPly: 30 });
 	const prepared = new DatabaseSync(index, { readOnly: true });
@@ -389,10 +369,8 @@ try {
 	fs.writeFileSync(file, pgn());
 	const index = path.join(directory, 'index.sqlite');
 	await build({ sources: [{ path: file, bytes: fs.statSync(file).size }], index, maxPly: 30, restart: true });
-	// Its positions, in a file of their own as Add a database makes them.
 	const positions = path.join(directory, 'index.positions.sqlite');
 	await build({ mode: 'positions', index: positions, games: index, maxPly: 30, restart: true });
-	// The games, with the positions file beside them: the brute-force answers read both.
 	const open = (readOnly) => {
 		const db = new DatabaseSync(index, { readOnly });
 		db.prepare('ATTACH DATABASE ? AS p').run(positions);
@@ -407,7 +385,6 @@ try {
 		reader.close();
 		raw.close();
 		if (label === 'built') {
-			// An index from before this version: no sort indexes and no name list, then prepared.
 			const writer = open(false);
 			for (const [name] of GAME_INDEXES.slice(3)) writer.exec(`DROP INDEX main.${name}`);
 			writer.exec('DROP TABLE IF EXISTS main.label_text; DROP TABLE main.label; DROP TABLE main.meta');
@@ -420,7 +397,6 @@ try {
 		}
 	}
 
-	// A database from before the split: the positions in the file of its games.
 	await build({ mode: 'positions', index, games: index, maxPly: 30 });
 	{
 		const raw = new DatabaseSync(index, { readOnly: true });

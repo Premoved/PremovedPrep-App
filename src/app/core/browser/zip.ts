@@ -3,7 +3,7 @@ export interface ZipEntry {
 	readonly text: string;
 }
 
-// Method 0: entries are stored uncompressed. Every unzipper reads this; entries are small (<=2MB/account).
+// Method 0 (stored): every unzipper reads it; entries are small (<=2MB/account).
 const STORED = 0;
 
 const LOCAL_HEADER = 0x04034b50;

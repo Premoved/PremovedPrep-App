@@ -96,7 +96,7 @@ const TYPES_BY_KIND = {
 
 const ALL_TYPES = ['STUDY', 'GAME', 'MAIN_LINE', 'MODEL_GAME'];
 
-// ANALYSIS was merged into GAME; files written before that still carry it.
+// ANALYSIS was merged into GAME; covers files and rows older than the server migration.
 const RETIRED_TYPES = { ANALYSIS: 'GAME' };
 
 const UNNAMED = new Set(['nn', 'n.n.', 'n.n', 'unknown', 'unknown player', 'anonymous']);

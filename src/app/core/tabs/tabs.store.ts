@@ -39,11 +39,9 @@ interface StoredTabs {
 	readonly activeId: string;
 }
 
-/** Open tabs. Only the active one is mounted; TabRouteReuseStrategy keeps the rest detached. */
 @Injectable({ providedIn: 'root' })
 export class TabsStore {
-	// Resolved on demand: the reuse strategy is built with this store, and the Router with the
-	// strategy, so injecting Router in a field here would close that circle before either exists.
+	// Resolved on demand: injecting Router here would close a circular dependency.
 	private readonly injector = inject(Injector);
 	private readonly destroyRef = inject(DestroyRef);
 
@@ -81,7 +79,7 @@ export class TabsStore {
 		return this.detachingTo !== null;
 	}
 
-	// Read from a page's constructor, which runs before NavigationEnd updates `active`.
+	// Read from a page's constructor, before NavigationEnd updates `active`.
 	get owningTab(): string {
 		return this.attachingTo ?? this.active();
 	}
@@ -100,7 +98,7 @@ export class TabsStore {
 		}
 	}
 
-	// Not "how many are unsaved": a kept draft returns exactly as left. Counts only where keeping failed.
+	// Counts only boards whose draft could not be kept.
 	unkeptWork(): number {
 		let count = 0;
 		for (const page of this.pages.values()) {
@@ -127,7 +125,7 @@ export class TabsStore {
 			this.active.set(stored.activeId);
 		}
 
-		// Minted before the first navigation ends, so a board opened before `adopt` runs still has an owner.
+		// Minted early, so a board opened before `adopt` runs still has an owner.
 		if (this.active().length === 0) {
 			this.active.set(this.nextId());
 		}
@@ -135,7 +133,6 @@ export class TabsStore {
 		let first = true;
 		const events = this.router.events.subscribe((event) => {
 			if (event instanceof NavigationEnd) {
-				// Set here, not when navigateByUrl resolves: this event fires first.
 				const entered = this.attachingTo;
 				this.detachingTo = null;
 				this.attachingTo = null;
@@ -182,7 +179,7 @@ export class TabsStore {
 		this.persist();
 	}
 
-	// `to` is a gap between tabs (0..length), so lifting the tab out shifts everything after it up by one.
+	// `to` is a gap: lifting the tab out shifts the rest up by one.
 	reorderTabs(from: number, to: number): void {
 		const tabs = this.open();
 		const moved = tabs[from];
@@ -227,7 +224,7 @@ export class TabsStore {
 		this.detachingTo = leaving.length > 0 ? leaving : null;
 		this.attachingTo = id;
 
-		// reload: two tabs can hold the same URL, and the router's default ignores navigating to it again.
+		// reload: two tabs may share a URL, and the router ignores navigating to it again.
 		return this.router.navigateByUrl(target.url, { onSameUrlNavigation: 'reload' });
 	}
 
@@ -269,8 +266,7 @@ export class TabsStore {
 		return this.handles.has(id);
 	}
 
-	// The router asks for a handle twice per navigation; removing it on the first ask lost the page
-	// to a freshly built one on the second.
+	// The router asks twice per navigation; removing the handle on the first ask lost the page.
 	peekHandle(id: string): DetachedRouteHandle | null {
 		return this.handles.get(id) ?? null;
 	}
@@ -282,8 +278,7 @@ export class TabsStore {
 		this.restoreScroll(id);
 	}
 
-	// A detached page's nodes leave the document while off screen and lose scrollTop; recorded live
-	// because by the time of a switch the number is already gone.
+	// Recorded live: a detached page loses scrollTop when its nodes leave the document.
 	private readonly rememberScroll = (event: Event): void => {
 		const target = event.target === document ? document.scrollingElement : event.target;
 		if (!(target instanceof Element)) {
@@ -322,7 +317,7 @@ export class TabsStore {
 			}
 		};
 
-		// Twice, a frame apart: the second pass catches panels that size themselves once back on screen.
+		// Twice, a frame apart: some panels size themselves only once back on screen.
 		requestAnimationFrame(() => {
 			apply();
 			requestAnimationFrame(apply);
@@ -337,8 +332,7 @@ export class TabsStore {
 		}
 	}
 
-	// A detached page is outside the component tree, so nothing else destroys it: without this its
-	// engine and subscriptions would keep running for the life of the application.
+	// Detached pages are outside the component tree: destroyed here, or their engines keep running.
 	private discard(id: string): void {
 		const handle = this.handles.get(id);
 		this.handles.delete(id);
@@ -377,11 +371,7 @@ export class TabsStore {
 		this.follow(url);
 	}
 
-	/**
-	 * For a page that keeps what it shows in its own address (the opponent search): records the new
-	 * address on that page's tab without navigating, so switching back and a reload both return to it.
-	 * The address must stay on the route the page was opened with, or the tab could not reattach it.
-	 */
+	/** Records a page's new address on its tab without navigating (the opponent search). */
 	rewriteUrl(tabId: string, url: string): void {
 		this.open.update((tabs) => tabs.map((tab) => (tab.id === tabId && tab.url !== url ? { ...tab, url } : tab)));
 		this.persist();
@@ -502,8 +492,7 @@ function isTab(value: unknown): value is Tab {
 	return typeof candidate.id === 'string' && typeof candidate.url === 'string' && typeof candidate.label === 'string';
 }
 
-// Reads a field that is not part of DetachedRouteHandle's public (deliberately opaque) shape;
-// without it a closed tab's page could not be reached to destroy.
+// Not public in DetachedRouteHandle, but needed to destroy a closed tab's page.
 function componentOf(handle: DetachedRouteHandle | undefined): { instance: unknown; destroy(): void } | null {
 	if (!handle || typeof handle !== 'object') {
 		return null;

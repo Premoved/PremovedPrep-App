@@ -12,9 +12,8 @@ import { CollectionApiService } from '../services/collection-api.service';
 import { NotificationService } from '../services/notification.service';
 import { CollectionChangesService } from './collection-changes.service';
 
-// Names a game across both copies; the shell reads and writes this same tag.
+// Names a game in both copies; the shell uses the same tag.
 export const UID_TAG = 'PremovedUid';
-// A file keeps its entry's type in this tag; the cloud keeps it as a column instead.
 export const TYPE_TAG = 'PremovedType';
 
 const SETTLE_MS = 1500;
@@ -38,8 +37,7 @@ interface Entry {
 	readonly pgn: string;
 }
 
-// Pair sync: the side still matching syncedDigest is overwritten by the other; if both changed,
-// the newer wins and the other is kept as a separate local file.
+// The side still at syncedDigest takes the other; both changed: newer wins, other kept as a file.
 @Injectable({ providedIn: 'root' })
 export class CollectionMirrorService {
 	private readonly api = inject(CollectionApiService);
@@ -191,10 +189,9 @@ export class CollectionMirrorService {
 		} else if (baseline === cloudDigest) {
 			direction = 'push';
 		} else if (baseline === null && (localEntries.length === 0) !== (cloudEntries.length === 0)) {
-			// Never agreed, and one side is empty: an empty copy is never the one worth keeping.
+			// Never agreed and one side empty: an empty copy is never the one to keep.
 			direction = localEntries.length > 0 ? 'push' : 'pull';
 		} else {
-			// Both changed since they last agreed, or no baseline was ever recorded: the newer side wins.
 			conflict = true;
 			direction = newest(pair.updatedAt, items) === 'local' ? 'push' : 'pull';
 		}
@@ -208,12 +205,7 @@ export class CollectionMirrorService {
 		return true;
 	}
 
-	/**
-	 * Gives every game in the file its uid tag, rewriting the file only if one was missing (games
-	 * imported from ChessBase have none). Done before a first push creates anything in the cloud:
-	 * the rewrite is the step a file held open by another program refuses, and failing here leaves
-	 * nothing behind.
-	 */
+	// Uids are written before a first push, so a failed rewrite leaves nothing in the cloud.
 	async stampUids(localId: string): Promise<void> {
 		const entries = (await this.shelf.detailsOrFail(localId)).map(fromFile);
 		if (entries.every((entry) => entry.uid !== null)) {
@@ -250,7 +242,7 @@ export class CollectionMirrorService {
 				claimed.add(item.id);
 			}
 		}
-		// Entries without a uid match by identical content instead, for a cloud copy predating uids.
+		// Without a uid, matched by content (cloud copies older than uids).
 		for (const entry of entries) {
 			if (match.has(entry.uid as string)) {
 				continue;
@@ -327,7 +319,6 @@ export class CollectionMirrorService {
 		return digest(entries);
 	}
 
-	// The losing side is kept as a separate local file rather than discarded.
 	private async keepLoser(
 		pair: MirrorPair,
 		winner: Direction,
@@ -345,7 +336,6 @@ export class CollectionMirrorService {
 			name: `${pair.name} (${label})`,
 			pgn: fileText(losing),
 			cloudId: null,
-			// The kept copy looks like the collection it came from.
 			icon: pair.icon,
 		});
 		this.notify.info(
@@ -375,7 +365,6 @@ function fromCloud(item: ItemDetail): Entry {
 	return { uid: tagOf(item.pgn, UID_TAG), type: item.itemType, pgn: item.pgn };
 }
 
-// SHA-256 of every entry's identifier, type and normalized content, in order.
 async function digest(entries: readonly Entry[]): Promise<string> {
 	const text = JSON.stringify(entries.map((entry) => [entry.uid, entry.type, normal(entry.pgn)]));
 	const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -384,7 +373,7 @@ async function digest(entries: readonly Entry[]): Promise<string> {
 
 const TAG_LINE = /^\s*\[\s*([A-Za-z0-9_]+)\s+"((?:[^"\\]|\\.)*)"\s*\]\s*$/;
 
-// Tags sorted, whitespace collapsed, UID/TYPE tags excluded: bookkeeping differences aren't edits.
+// Bookkeeping differences (tag order, whitespace, UID/TYPE) are not edits.
 function normal(pgn: string): string {
 	const tags: string[] = [];
 	const moves: string[] = [];
@@ -461,7 +450,6 @@ function newUid(): string {
 	return crypto.randomUUID();
 }
 
-// Which copy was touched last: the file's time against the latest edit to any cloud entry.
 function newest(fileUpdatedAt: string, items: readonly ItemDetail[]): 'local' | 'cloud' {
 	const file = Date.parse(fileUpdatedAt) || 0;
 	const cloud = items.reduce((latest, item) => Math.max(latest, Date.parse(item.updatedAt) || 0), 0);

@@ -18,7 +18,7 @@ class Bridge {
 
 	async handle(method, params = {}) {
 		const table = this.table();
-		// Own properties only: guards against dispatching to constructor/toString on the table.
+		// Own properties only: guards against dispatching to constructor/toString.
 		const call = typeof method === 'string' && Object.hasOwn(table, method) ? table[method] : null;
 		if (!call) {
 			throw failure('UNKNOWN_METHOD', `No such method: ${method}`);
@@ -82,10 +82,8 @@ class Bridge {
 			'db.list': () => this.databases.list(),
 			'db.choose': () => this.chooseDatabase(),
 			'db.append': ({ databaseId }) => this.appendToDatabase(databaseId),
-			// Both answer when the copy is done, so the page shows why one failed.
 			'db.import': () => this.importDatabase(),
 			'db.export': ({ databaseId }) => this.exportDatabase(databaseId),
-			// Returns once the worker starts; progress follows via db.progress events.
 			'db.rebuild': ({ databaseId }) => {
 				this.databases.notWhileCounting(databaseId);
 				void this.databases.rebuild(databaseId).catch(() => undefined);
@@ -103,7 +101,6 @@ class Bridge {
 			'db.cancel': ({ databaseId }) => this.databases.cancel(databaseId),
 			'db.reveal': ({ databaseId }) => {
 				const index = this.databases.location(databaseId);
-				// Selected in its folder when it exists; the folder alone while it is still being created.
 				if (fs.existsSync(index)) {
 					shell.showItemInFolder(index);
 				} else {
@@ -111,11 +108,9 @@ class Bridge {
 				}
 				return true;
 			},
-			// The positions of search databases, each built from one of them (Position databases).
 			'positions.list': () => this.databases.positionsList(),
 			'positions.candidates': () => this.databases.positionCandidates(),
-			// Returns once the worker starts; progress follows via db.progress events, under the positions' id.
-			// Refused at once (no room, still indexing) with the reason; otherwise answered as counting starts.
+			// Refused at once with the reason (no room, still indexing).
 			'positions.add': ({ databaseId }) => {
 				const positionsId = this.databases.newPositions(databaseId);
 				void this.databases.countPositions(positionsId, true).catch(() => undefined);
@@ -140,7 +135,6 @@ class Bridge {
 				}
 				return true;
 			},
-			// channel: a later request on the same channel replaces this one if it has not answered yet.
 			'db.tree': ({ positionsId, fen, channel }) => this.databases.tree(positionsId, fen, channel),
 			'db.players': ({ databaseId, q, limit, channel }) => this.databases.players(databaseId, q, limit, channel),
 			'db.opponent': ({ databaseId, channel, ...scope }) => this.databases.opponent(databaseId, scope, channel),
@@ -150,7 +144,6 @@ class Bridge {
 			'db.search': ({ databaseId, channel, ...criteria }) => this.databases.search(databaseId, criteria, channel),
 			'db.games': ({ positionsId, fen, sort, ascending, page, size, channel }) =>
 				this.databases.games(positionsId, fen, sort, ascending === true, page ?? 0, size ?? 100, channel),
-			// The FIDE player list kept for Search opponent without a connection (players.js).
 			'players.status': () => this.players.status(),
 			'players.update': ({ version, url, format }) => this.players.update({ version, url, format }),
 			'players.search': ({ q, limit, channel }) => this.players.search(q, limit, channel),
@@ -195,7 +188,6 @@ class Bridge {
 		if (picked.canceled || picked.filePaths.length === 0) {
 			return this.databases.list();
 		}
-		// Refused here, with the reason, rather than after the database is listed.
 		this.databases.roomForPgn(picked.filePaths[0]);
 		void this.databases.add(picked.filePaths[0], null).catch(() => undefined);
 		return this.databases.list();
@@ -226,7 +218,6 @@ class Bridge {
 		return this.databases.importFrom(picked.filePaths[0]);
 	}
 
-	// The file written, or null when the save dialog was closed.
 	async exportDatabase(databaseId) {
 		const entry = this.databases.entry(databaseId);
 		if (!entry) {

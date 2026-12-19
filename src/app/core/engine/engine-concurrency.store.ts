@@ -2,7 +2,7 @@ import { Injectable, signal } from '@angular/core';
 
 const KEY = 'premovedprep.engine.concurrent';
 
-/** Off by default: a background board's engine pauses instead of running alongside the active one. */
+/** Off by default: a background board's engine pauses while another board is active. */
 @Injectable({ providedIn: 'root' })
 export class EngineConcurrencyStore {
 	private readonly _enabled = signal(read());

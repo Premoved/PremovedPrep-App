@@ -43,38 +43,22 @@ const TREE_ROWS = 32;
 
 const LAYOUT = 4;
 
-// Set once every game that could get its text has it (see copyTexts).
 const TEXTS_COMPLETE = 1;
 const TEXT_STEPS = 10;
 
-// Set once every game that has a text has its FIDE ids read from it (see fideIds).
 const FIDE_IDS_COMPLETE = 1;
 const FIDE_STEPS = 5;
 
-// Below this much new PGN, the game indexes take the inserts; above it, dropping and rebuilding them is faster.
+// Below this much new PGN the indexes take the inserts; above it, rebuilding them is faster.
 const KEEP_INDEXES_BELOW = 256 * 1024 * 1024;
 
 const SCHEMA = `
-/**
- * The files this database is built from, in the order they were added.
- *
- * One database used to be one file. Then a weekly PGN arrived and the only way to take it in was to
- * merge the files by hand and index the whole thing again from nothing - so a database is a list of
- * files now, and adding one reads only that one.
- */
+/** Source files in the order added: a database can grow by weekly PGNs. */
 CREATE TABLE source (
 	id INTEGER PRIMARY KEY,
 	path TEXT NOT NULL,
 	bytes INTEGER NOT NULL,
-	/**
-	 * How far into this file the index has got, in bytes, and whether it got to the end.
-	 *
-	 * Written in the same transaction as the games it accounts for, which is what makes an index
-	 * resumable: whatever is in the file is exactly what readTo says is in it, so a run that was
-	 * cut short - the application closed, the machine shut down - is continued by opening the file
-	 * again at that offset. A megabase is hours of work, and starting those hours again because a
-	 * laptop lid was closed is not a thing to ask of anybody.
-	 */
+	/** Bytes indexed per file, committed with their games: this makes an index resumable. */
 	readTo INTEGER NOT NULL DEFAULT 0,
 	done INTEGER NOT NULL DEFAULT 0
 );
@@ -89,7 +73,6 @@ CREATE TABLE game (
 	result TEXT NOT NULL,
 	date TEXT,
 	year INTEGER,
-	/** The date as an ISO day when the PGN gave a whole one, null when it gave "2026.??.??". */
 	playedOn TEXT,
 	event TEXT,
 	site TEXT,
@@ -97,46 +80,27 @@ CREATE TABLE game (
 	eco TEXT,
 	strength INTEGER,
 	plyCount INTEGER NOT NULL,
-	/**
-	 * The folded, order-independent form of each name, so a player can be found by identity rather
-	 * than by spelling. Computed exactly as the server computes it, because the keys a search is
-	 * given come from the server's own player table and the two have to meet.
-	 */
+	/** Folded, order-independent names, computed exactly as the server does. */
 	whiteKey TEXT NOT NULL,
 	blackKey TEXT NOT NULL,
 	start INTEGER NOT NULL,
 	length INTEGER NOT NULL,
-	/**
-	 * The players' FIDE ids, from the WhiteFideId and BlackFideId tags; null where the PGN gives none.
-	 *
-	 * A player is found by id first and by name only in games without one, as on the server. Names
-	 * alone are not enough: TWIC writes "Caruana,F", whose key is "caruana" and never the
-	 * "caruana|fabiano" of the player's profile. Added to older indexes by fideIds().
-	 */
+	/** From WhiteFideId/BlackFideId: found by id first, by name only without one. */
 	whiteFideId INTEGER,
 	blackFideId INTEGER
 );
 
 `;
 
-// The positions of a search database's games, in a file of their own (or, for a database indexed
-// before the two were separate, in the same file as the games).
 const POSITIONS_SCHEMA = `
-/**
- * The distinct moves this file contains, as (SAN, UCI) pairs.
- *
- * SAN is written per position - "Nf3" here, "Nbd2" there - so the pair is the unit, not the string.
- * There are a few tens of thousands of distinct pairs in any archive and tens of millions of
- * positions, so naming each one once and pointing at it is the difference between an index that
- * fits on the disk and one that does not.
- */
+/** Distinct (SAN, UCI) pairs: SAN depends on the position, so the pair is the unit. */
 CREATE TABLE IF NOT EXISTS move (
 	id INTEGER PRIMARY KEY,
 	san TEXT NOT NULL,
 	uci TEXT NOT NULL
 );
 
-/** How many positions each counted bucket holds, so the total is a sum and not a scan. */
+/** Positions per bucket, so the total is a sum, not a scan. */
 CREATE TABLE IF NOT EXISTS bucket (
 	id INTEGER PRIMARY KEY,
 	positions INTEGER NOT NULL
@@ -177,7 +141,6 @@ async function build(data) {
 	return buildGames(data);
 }
 
-// A search database: the games of its PGNs, their texts, the sort indexes and the name list.
 async function buildGames({ sources, index, restart = false }) {
 	if (restart) {
 		log('worker: index deleted, reading every file again');
@@ -200,16 +163,13 @@ async function buildGames({ sources, index, restart = false }) {
 	db.exec(TEXT_SCHEMA);
 	db.exec(META_SCHEMA);
 	if (fresh) {
-		// Every game this index will hold is read with its text and its FIDE ids: nothing for prepare() to fill in.
 		db.exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('gameTexts', ${TEXTS_COMPLETE})`);
 		db.exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('fideIds', ${FIDE_IDS_COMPLETE})`);
 	} else {
-		// New games are read with their ids even before fideIds() has filled in the older ones.
 		addFideColumns(db);
 	}
 
 	try {
-		// The single position table of a very old index: its positions are given up, and can be indexed again apart.
 		if (hasTable(db, 'position')) {
 			log('worker: an old position table dropped; add positions again if they are wanted');
 			db.exec('DROP TABLE position');
@@ -240,7 +200,7 @@ async function buildGames({ sources, index, restart = false }) {
 				pending.push({ id, path: source.path, bytes: source.bytes, readTo: 0 });
 				continue;
 			}
-			// A different size than what was indexed is not the same file; re-read it from the start.
+			// A different size is not the same file: re-read from the start.
 			if (row.path !== source.path || row.bytes !== source.bytes) {
 				log(
 					`worker: file ${id} is not the one indexed (${row.bytes} bytes then, ${source.bytes} now) - reading it again`,
@@ -277,7 +237,6 @@ async function buildGames({ sources, index, restart = false }) {
 			await read(db, pending, markSource);
 		}
 
-		// The sort indexes take the longest, eight steps each; the FIDE ids five, the name list two.
 		const indexes = GAME_INDEXES.filter(([name]) => !hasIndex(db, name));
 		const fide = metaOf(db, 'gameTexts') === TEXTS_COMPLETE && metaOf(db, 'fideIds') !== FIDE_IDS_COMPLETE;
 		const steps = indexes.length * 8 + (fide ? FIDE_STEPS : 0) + 3;
@@ -291,7 +250,6 @@ async function buildGames({ sources, index, restart = false }) {
 		labels(db, replaced.length > 0);
 		done += 2;
 		report('preparing', done, steps);
-		// An index from before the ids were kept, with its texts complete, gets them now rather than at the next start.
 		if (fide) {
 			const before = done;
 			fideIds(db, (share) => report('preparing', before + Math.floor(share * FIDE_STEPS), steps));
@@ -312,8 +270,6 @@ async function buildGames({ sources, index, restart = false }) {
 	}
 }
 
-// The positions of a search database's games, read from the texts it keeps: from scratch, or only
-// the games added since the last run. index is the positions file, games the search database's.
 async function buildPositions({ index, games, maxPly, restart = false }) {
 	const combined = samePath(index, games);
 	if (restart && !combined) {
@@ -366,8 +322,6 @@ async function buildPositions({ index, games, maxPly, restart = false }) {
 	}
 }
 
-// A search database indexed before positions had a file of their own: its positions are taken out,
-// and the file made smaller if the disk has room for that.
 function strip(index) {
 	const db = new DatabaseSync(index);
 	try {
@@ -420,7 +374,7 @@ function strip(index) {
 }
 
 function tune(db) {
-	// WAL, not off: an interrupted transaction must corrupt nothing, or there is nothing to resume from.
+	// WAL, not off: an interrupted transaction must corrupt nothing, so a run can resume.
 	db.exec('PRAGMA journal_mode = WAL');
 	db.exec('PRAGMA synchronous = NORMAL');
 	db.exec('PRAGMA cache_size = -131072');
@@ -429,7 +383,7 @@ function tune(db) {
 }
 
 function closeAfter(db) {
-	// A failed COMMIT (e.g. disk full) already ends the transaction; ROLLBACK then fails and would hide this error.
+	// A failed COMMIT (disk full) ends the transaction; ROLLBACK would then hide this error.
 	try {
 		if (db.isTransaction) db.exec('ROLLBACK');
 	} catch {
@@ -533,7 +487,7 @@ async function read(db, pending, markSource) {
 		queued.push({ source, base, batch, replayed });
 	};
 
-	// Batches are handled concurrently but written back strictly in read order, so ids and offsets stay reproducible.
+	// Batches run concurrently but are written in read order, so ids and offsets reproduce.
 	const writeOldest = async () => {
 		const { source, base, batch, replayed } = queued.shift();
 		write(source, base, batch, await replayed);
@@ -578,13 +532,11 @@ async function read(db, pending, markSource) {
 	log(`worker: reading took ${minutes(started)} min`);
 }
 
-// Replays games first + 1 to top from their stored texts into the heaps. How far it got is
-// committed with the positions it accounts for, so a run cut short carries on from there.
+// Progress is committed with the positions it accounts for, so a cut-short run resumes.
 async function replayGames(db, from, first, top, maxPly, setMeta) {
 	const addMove = db.prepare('INSERT INTO move (id, san, uci) VALUES (?, ?, ?)');
 	const heaps = new Appender(db);
-	// The texts alone, in their own order: joined to game and ordered by g.id, SQLite walked every
-	// text left in the range and sorted them for each batch of 500, which stalled a 13-million-game base.
+	// Texts alone, in their own order: joined to game, SQLite re-sorted every batch on huge bases.
 	const chunk = db.prepare(`SELECT id, body FROM ${from}gametext WHERE id > ? AND id <= ? ORDER BY id LIMIT ${BATCH}`);
 
 	const moves = new Map();
@@ -671,8 +623,6 @@ async function count(db, budget, index, from = '') {
 		if (!hasTable(db, heapOf(bucket))) {
 			continue;
 		}
-		// Every heap is created when files are added, but a few games land in only a few buckets:
-		// one whose heap stayed empty and that is already counted has nothing new to count.
 		if (untouched(db, bucket)) {
 			db.exec(`DROP TABLE ${heapOf(bucket)}`);
 			unchanged++;
@@ -735,7 +685,6 @@ async function count(db, budget, index, from = '') {
 	budget.finish();
 }
 
-// Already counted (positions and tree both there, no half-done sort) and given nothing new.
 function untouched(db, bucket) {
 	const table = positionsOf(bucket);
 	if (!hasTable(db, table) || !hasTable(db, treeOf(bucket)) || hasTable(db, `${table}_next`)) {
@@ -896,7 +845,7 @@ class CountPool {
 	}
 }
 
-// result: 1/2/3 for white/draw/black win, 0 otherwise. rank packs strength (high bits) and year (low 12) for tie-breaking.
+// result: 1/2/3 white/draw/black, 0 otherwise; rank packs strength (high) and year (low 12 bits).
 function gameFacts(db, from = '') {
 	const top = db.prepare(`SELECT MAX(id) AS top FROM ${from}game`).get().top ?? 0;
 	const result = new Uint8Array(new SharedArrayBuffer(top + 1));
@@ -919,8 +868,7 @@ function gameFacts(db, from = '') {
 	return { result, rank };
 }
 
-// For an index built before the sort indexes and labels existed: adds them in place, without
-// reading any PGN again. Readers keep working meanwhile (WAL); it can be stopped and run again.
+// Upgrades an older index in place without re-reading PGN; readers keep working (WAL).
 function prepare(index) {
 	const db = new DatabaseSync(index);
 	try {
@@ -931,7 +879,6 @@ function prepare(index) {
 		db.exec(`PRAGMA threads = ${Math.min(8, CORES)}`);
 
 		const missing = GAME_INDEXES.filter(([name]) => !hasIndex(db, name));
-		// Copying the texts weighs as much as building ten indexes, reading the ids out of them five; the rest one step each.
 		const steps = missing.length + TEXT_STEPS + FIDE_STEPS + 2;
 		let done = 0;
 		report('preparing', done, steps);
@@ -939,7 +886,6 @@ function prepare(index) {
 		copyTexts(db, (share) => report('preparing', done + Math.floor(share * TEXT_STEPS), steps));
 		done += TEXT_STEPS;
 		report('preparing', done, steps);
-		// After the texts: the ids are read out of them, so a game whose text was only just copied gets its ids too.
 		fideIds(db, (share) => report('preparing', done + Math.floor(share * FIDE_STEPS), steps));
 		done += FIDE_STEPS;
 		report('preparing', done, steps);
@@ -960,7 +906,6 @@ function prepare(index) {
 	}
 }
 
-/** True when the index has everything the readers use; false means prepare() still has work to do. */
 function isPrepared(db) {
 	if (!GAME_INDEXES.every(([name]) => hasIndex(db, name)) || !hasTable(db, 'meta')) {
 		return false;
@@ -974,8 +919,6 @@ function isPrepared(db) {
 	);
 }
 
-// For an index made before the texts were kept in it: copies each game's text out of its PGN,
-// if the PGN is still where it was indexed from and unchanged. Games whose PGN is gone keep none.
 function copyTexts(db, progress) {
 	db.exec(TEXT_SCHEMA);
 	db.exec(META_SCHEMA);
@@ -1051,10 +994,7 @@ function addFideColumns(db) {
 	}
 }
 
-// For an index made before the FIDE ids were kept: reads them out of each game's stored text, so
-// nothing is indexed again. Resumable: how far it got is committed with each chunk. A game whose
-// text is lost (its PGN went before the texts were kept) has no tags left to read; its players are
-// found by name, as before.
+// Resumable: progress is committed with each chunk.
 function fideIds(db, progress) {
 	addFideColumns(db);
 	db.exec(TEXT_SCHEMA);
@@ -1103,9 +1043,6 @@ function metaOf(db, key) {
 	return db.prepare('SELECT value FROM meta WHERE key = ?').get(key)?.value ?? null;
 }
 
-// Brings the label list up to the games table: only games added since the last run, unless games
-// were taken out (a source file changed) or the list has an older shape, which need it whole.
-// One transaction: a reader sees the old list or the new one, never a half-filled one.
 function labels(db, rebuild) {
 	const started = Date.now();
 	let whole = false;
@@ -1147,7 +1084,6 @@ function labels(db, rebuild) {
 		).run(since);
 		const before = db.prepare('SELECT COALESCE(MAX(id), 0) AS top FROM label').get().top;
 		if (!whole) {
-			// Only the counts change for a label already there; its text row stays as it is.
 			db.exec(
 				`UPDATE label SET games = label.games + fresh.games,
 				        topElo = CASE WHEN label.topElo IS NULL OR fresh.topElo > label.topElo THEN fresh.topElo ELSE label.topElo END
@@ -1162,7 +1098,7 @@ function labels(db, rebuild) {
 		);
 		db.exec('DROP TABLE temp.fresh');
 
-		// Folded in JavaScript, in chunks: SQLite has no Unicode case folding or diacritic stripping.
+		// Folded in JavaScript: SQLite has no Unicode case folding or diacritic stripping.
 		const unfolded = db.prepare('SELECT id, name FROM label WHERE id > ? AND fold IS NULL ORDER BY id LIMIT 20000');
 		const setFold = db.prepare('UPDATE label SET fold = ? WHERE id = ?');
 		for (let last = before; ;) {
@@ -1195,7 +1131,7 @@ function labels(db, rebuild) {
 	log(`worker: name list ${whole ? 'built' : 'updated'} (${count} names and events) in ${minutes(started)} min`);
 }
 
-// Statistics for the game indexes and labels, sampled: a full ANALYZE of the position tables takes hours.
+// Sampled: a full ANALYZE of the position tables takes hours.
 function analyze(db) {
 	db.exec('PRAGMA analysis_limit = 2000');
 	db.exec('ANALYZE game');
@@ -1204,17 +1140,13 @@ function analyze(db) {
 	}
 }
 
-// A file that changed on disk under an existing index; rare, so done the simple, unoptimized way.
 function forgetSource(db, sourceId) {
-	// Only a database indexed before positions had their own file keeps them beside its games.
 	for (let bucket = 0; hasTable(db, 'bucket') && bucket < BUCKETS; bucket++) {
 		for (const table of [heapOf(bucket), positionsOf(bucket)]) {
 			if (hasTable(db, table)) {
 				db.prepare(`DELETE FROM ${table} WHERE gameId IN (SELECT id FROM game WHERE sourceId = ?)`).run(sourceId);
 			}
 		}
-		// Positions were taken out, not added: without its tree the bucket is counted again, even
-		// with an empty heap (see untouched()).
 		db.exec(`DROP TABLE IF EXISTS ${treeOf(bucket)}`);
 		db.exec(heapTable(bucket));
 	}
@@ -1222,7 +1154,6 @@ function forgetSource(db, sourceId) {
 		db.prepare('DELETE FROM gametext WHERE id IN (SELECT id FROM game WHERE sourceId = ?)').run(sourceId);
 	}
 	db.prepare('DELETE FROM game WHERE sourceId = ?').run(sourceId);
-	// The name list counted those games: forgetting how far it got makes the next labels() build it whole.
 	if (hasTable(db, 'meta')) {
 		db.exec(`DELETE FROM meta WHERE key = 'labelsUpTo'`);
 	}
@@ -1248,7 +1179,6 @@ class Appender {
 		const waiting = this.waiting[bucket];
 		waiting.push(key, gameId, ply, moveId);
 		if (waiting.length === Appender.ROWS * 4) {
-			// 4 values per row
 			this.batch[bucket].run(...waiting);
 			waiting.length = 0;
 		}

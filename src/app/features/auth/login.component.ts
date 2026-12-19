@@ -25,13 +25,12 @@ export class LoginComponent {
 	readonly email = signal('');
 	readonly password = signal('');
 
-	// Always true: this is one person's own computer, not a shared or public one.
+	// Always true: the desktop app runs on one person's own computer.
 	private readonly keepSignedIn = true;
 
 	readonly error = signal<string | null>(null);
 	readonly submitting = signal(false);
 
-	// Set when the last failure was an unconfirmed address.
 	readonly unconfirmed = signal(false);
 
 	readonly botCheck = new BotCheck();
@@ -72,8 +71,6 @@ export class LoginComponent {
 
 		this.auth.login(this.email().trim(), this.password(), this.keepSignedIn, this.botCheck.take()).subscribe({
 			next: () => {
-				// A freshly issued recovery code is shown on the settings page; send them there
-				// instead of wherever they were headed.
 				if (this.auth.pendingRecoveryCode() !== null) {
 					this.router.navigateByUrl('/settings#account');
 					return;

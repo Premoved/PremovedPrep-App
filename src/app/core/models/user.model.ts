@@ -15,13 +15,13 @@ export interface RegisterResponse {
 	readonly verificationSent: boolean;
 }
 
-// The password wrap is deliberately not included here; see ResetVaultView.
+// No password wrap: see ResetVaultView.
 export interface ResetContext {
 	readonly email: string;
 	readonly vault: ResetVaultView;
 }
 
-// token is the access token; the refresh token is a cookie no script can read.
+// The refresh token is a cookie no script can read.
 export interface AuthResponse {
 	readonly token: string;
 	readonly expiresInSeconds: number;
@@ -40,14 +40,12 @@ export interface AppRelease {
 	readonly latest: string | null;
 	readonly minimum: string | null;
 	readonly downloadUrl: string;
-	/** The player list the app keeps for Search opponent offline; null while the server builds it. */
 	readonly playerList?: PlayerListRelease | null;
 }
 
 export interface PlayerListRelease {
 	readonly version: string;
 	readonly bytes: number;
-	/** Relative to the API base. */
 	readonly url: string;
 	readonly format: number;
 }

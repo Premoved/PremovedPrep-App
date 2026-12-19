@@ -2,8 +2,7 @@ export type CollectionKind = 'LIBRARY' | 'REPERTOIRE';
 
 export type RepertoireColor = 'w' | 'b';
 
-// What an entry is for, never what it holds: every type carries the same game data (the PGN tags).
-// The type only switches behaviour: a STUDY hides its solutions, a MAIN_LINE is a repertoire's trunk.
+// A type switches behaviour only: STUDY hides solutions, MAIN_LINE is a repertoire trunk.
 export type ItemType = 'STUDY' | 'GAME' | 'MAIN_LINE' | 'MODEL_GAME';
 
 export type CollectionIcon = 'folder' | 'pawn' | 'knight' | 'bishop' | 'rook' | 'queen' | 'king' | 'book' | 'star';
@@ -30,7 +29,6 @@ export interface CollectionSummary {
 	readonly updatedAt: string;
 }
 
-/** A folder as it arrives: the shape of the shelf in the clear, the name sealed. */
 export interface WireCollectionSummary extends Omit<CollectionSummary, 'name'> {
 	readonly nameCipher: string;
 }
@@ -40,7 +38,6 @@ export interface ItemRow {
 	readonly collectionId: number;
 	readonly itemType: ItemType;
 	readonly sortOrder: number;
-	/** The sealed entry: the PGN. See item-payload.ts. */
 	readonly payload: string;
 	readonly createdAt: string;
 	readonly updatedAt: string;
@@ -55,10 +52,9 @@ export interface ItemSummary {
 	readonly whiteElo: number | null;
 	readonly black: string | null;
 	readonly blackElo: number | null;
-	/** PGN token, or null for a row that was never played. Not the same as '*'. */
+	/** Null for a row never played, unlike '*'. */
 	readonly result: string | null;
 	readonly event: string | null;
-	/** ISO date, or null when the source tag was partial. `year` is set either way. */
 	readonly date: string | null;
 	readonly year: number | null;
 	readonly annotator: string | null;
@@ -107,7 +103,6 @@ export const ITEM_TYPE_LABEL: Readonly<Record<ItemType, string>> = {
 	MODEL_GAME: 'model-game',
 };
 
-/** The other type of the same shelf: what "Change to" in a collection turns a type into. */
 export function retagTargetFor(itemType: ItemType): ItemType {
 	switch (itemType) {
 		case 'MAIN_LINE':
@@ -132,8 +127,7 @@ export const TYPE_SORT_STATES: Readonly<Partial<Record<ItemSortKey, readonly Ite
 	TYPE_GAME_FIRST: ['GAME', 'STUDY', 'MAIN_LINE', 'MODEL_GAME'],
 };
 
-// ANALYSIS was merged into GAME. The server retags its rows; this covers anything older than that,
-// such as a file on disk or a row read before the server was updated.
+// ANALYSIS was merged into GAME; covers files and rows older than the server migration.
 export function itemTypeOf(raw: string): ItemType {
 	return raw === 'ANALYSIS' ? 'GAME' : (raw as ItemType);
 }
@@ -143,10 +137,7 @@ export const TYPE_SORT_KEYS: readonly ItemSortKey[] = ['TYPE', 'TYPE_STUDY_FIRST
 export interface StorageUsage {
 	readonly bytesUsed: number;
 	readonly bytesQuota: number;
-	/** Where writes actually stop, a little above the quota. */
 	readonly bytesHardLimit: number;
-	/** Max payload size per save request; absent on 507 responses — null means the server decides. */
 	readonly bytesMaxRequest?: number;
-	/** Per-collection usage in bytes; absent on older servers, which send no breakdown. */
 	readonly perCollection?: Readonly<Record<string, number>>;
 }

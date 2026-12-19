@@ -4,7 +4,7 @@ import { EnvelopeError, isEnvelope, open, seal } from './envelope';
 import { DEFAULT_KDF, deriveFromPassword, deriveFromRecoveryCode, describeKdf, parseKdf } from './kdf';
 import { group, newRecoveryCode, readRecoveryCode } from './recovery-code';
 
-// Real WebCrypto and compression, no stubs; PBKDF2 uses a lower iteration count than production.
+// Real WebCrypto and compression; PBKDF2 uses fewer iterations than production.
 const TEST_KDF = { name: 'PBKDF2-SHA256' as const, iterations: 100_000 };
 
 const EMAIL = 'armand@example.com';
@@ -46,7 +46,6 @@ describe('the envelope', () => {
 		const sealed = await seal(key, 'key-1', 'item', long);
 		await expect(open(key, 'key-1', 'item', sealed)).resolves.toBe(long);
 
-		// PGN is repetitive; if this stops holding, the compression stopped happening.
 		expect(sealed.length).toBeLessThan(long.length / 2);
 	});
 
@@ -61,8 +60,7 @@ describe('the envelope', () => {
 		expect(first).not.toBe(second);
 	});
 
-	// The four refusals below are what the associated data is for: GCM alone proves a ciphertext was
-	// not altered, not that it is the ciphertext that belongs in this field under this account's key.
+	// The refusals below are what associated data adds: GCM alone does not bind field and key.
 	it('will not open a value under a different purpose', async () => {
 		const key = await aesKey();
 		const sealed = await seal(key, 'k', 'item', 'hello');
@@ -84,8 +82,7 @@ describe('the envelope', () => {
 		const key = await aesKey();
 		const parts = (await seal(key, 'k', 'item', 'hello')).split('.');
 
-		// Flipped after decoding, not by editing a base64 character: the last character of a base64url
-		// string carries fewer than six significant bits, so editing it could decode to the same bytes.
+		// Flipped after decoding: base64url's last character has spare bits.
 		const raw = fromBase64Url(parts[2]);
 		raw[0] ^= 0x01;
 
@@ -125,8 +122,7 @@ describe('deriving from a password', () => {
 		expect(derived.vaultKey.extractable).toBe(false);
 	});
 
-	// The whole guarantee in one assertion: if this ever passes the wrong way, the split has
-	// collapsed and the server could decrypt every account that signs in.
+	// If this fails, the split has collapsed and the server could decrypt every account.
 	it('sends a secret that does not open what the key it kept has sealed', async () => {
 		const derived = await deriveFromPassword('pw', EMAIL, TEST_KDF);
 		const sealed = await seal(derived.vaultKey, 'k', 'wrap:password', 'the master key');
@@ -202,7 +198,6 @@ describe('the recovery code', () => {
 		expect(readRecoveryCode(code.toLowerCase())).toBe(expected);
 		expect(readRecoveryCode(code.replace(/-/g, ' '))).toBe(expected);
 
-		// The whole reason for Crockford's alphabet.
 		const mistyped = expected.replace(/1/g, 'l').replace(/0/g, 'O');
 		expect(readRecoveryCode(mistyped)).toBe(expected);
 	});

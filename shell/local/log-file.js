@@ -4,10 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-// The application's logs, kept on this computer only, for finding out what went wrong.
-// Past MAX_BYTES a log becomes <name>.old.log, replacing the one before, so a log never takes much
-// more than twice that. Paths in the user's own folder are written from ~ (~\Downloads\games.pgn),
-// without the account name.
+// Local logs only. Past MAX_BYTES a log becomes <name>.old.log.
 
 const MAX_BYTES = 1024 * 1024;
 
@@ -16,7 +13,7 @@ function homePattern() {
 	if (!home) {
 		return null;
 	}
-	// Either kind of slash, and on Windows any case; not when the name runs on (C:\Users\ann in C:\Users\anna).
+	// Either slash, any case on Windows; not when the name runs on (C:\Users\ann in C:\Users\anna).
 	const escaped = home
 		.replace(/[\\/]+$/, '')
 		.split(/[\\/]+/)

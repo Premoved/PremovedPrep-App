@@ -9,7 +9,6 @@ const EMPTY = {
 	storageParent: null,
 	engines: [],
 	databases: [],
-	// The positions of search databases, each built from one of them (database.js).
 	positionDatabases: [],
 	nextEngineId: 1,
 	nextDatabaseId: 1,
@@ -19,15 +18,13 @@ const RENAME_ATTEMPTS = 3;
 
 const RENAME_RETRY_DELAY_MS = 50;
 
-// EPERM/EBUSY: Windows antivirus or cloud sync briefly locking a just-written file. ENOENT: the
-// source vanished from under this rename.
+// EPERM/EBUSY: antivirus or cloud sync briefly locking the file. ENOENT: the source vanished.
 const RETRYABLE_RENAME_CODES = new Set(['ENOENT', 'EPERM', 'EBUSY']);
 
-// Blocks this call only; settings are written from the main process at a handful of moments.
 function sleep(ms) {
 	const until = Date.now() + ms;
 	while (Date.now() < until) {
-		// Busy wait: fs here is synchronous and the delay is tens of milliseconds.
+		// Busy wait: fs is synchronous here and the delay is tens of milliseconds.
 	}
 }
 
@@ -63,7 +60,7 @@ class Settings {
 		return { ...EMPTY };
 	}
 
-	// Written beside the file and renamed over it, so a write cut short never leaves a half-written file.
+	// Temp file, then rename: an interrupted write never leaves a half-written file.
 	save() {
 		fs.mkdirSync(path.dirname(this.path), { recursive: true });
 		const next = `${this.path}.next`;
@@ -77,8 +74,7 @@ class Settings {
 		try {
 			renameWithRetries(next, this.path);
 		} catch (error) {
-			// One more temp file and one more rename; writing the target directly would risk
-			// truncating good settings for a write that may fail the same way.
+			// Not the target directly: a failing write could truncate good settings.
 			const retry = `${this.path}.${Date.now()}.next`;
 			fs.writeFileSync(retry, text, 'utf8');
 			try {

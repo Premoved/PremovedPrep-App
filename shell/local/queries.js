@@ -17,7 +17,6 @@ const {
 const { sanTokens, headerTags, movetextOf } = require('./pgn-stream');
 const { replay } = require('./replay');
 
-// Sort key -> column and the index that lists games in that order.
 const POSITION_SORTS = {
 	STRENGTH: ['g.strength', 'game_strength'],
 	WHITE_NAME: ['g.white', 'game_white'],
@@ -46,30 +45,24 @@ const SUMMARY = `g.id, g.white, g.whiteElo, g.black, g.blackElo, g.result, g.dat
 
 const MAX_PAGE = 200;
 
-// A probe that has read this many times the games at the position gives up for the direct query.
+// A probe that read this many times the position's games gives up for the direct query.
 const PROBE_BUDGET = 4;
 const PROBE_FLOOR = 20_000;
 
-// The server's cap for the same report (AdvancedReportService.MAX_GAMES).
+// The server's cap (AdvancedReportService.MAX_GAMES).
 const REPORT_GAMES = 4000;
 
-// Plies kept per game: the report never walks further than 60 (advanced-report.ts, MAX_PLY).
+// The report never walks past ply 60 (advanced-report.ts, MAX_PLY).
 const REPORT_PLIES = 60;
 
 const STANDARD_START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-// A player's opening tree built from the games themselves, without positions: as deep as positions
-// are indexed, from as many of the player's most recent games as the report reads.
 const TREE_PLIES = 40;
 const TREE_GAMES = REPORT_GAMES;
-// Players whose trees are kept built, per database: going back and forth between them stays instant.
+// Kept built per database, so going back and forth between players stays instant.
 const TREES_KEPT = 4;
 
-/**
- * One read-only connection to a search database, with what its schema offers, re-read when the
- * schema changes. With positions, the file holding them too: the same file for a database indexed
- * before the two were apart, or one attached beside it as "p".
- */
+/** A read-only connection to a search database, re-read when its schema changes. */
 class Reader {
 	constructor(index, positions = null) {
 		this.db = new DatabaseSync(index, { readOnly: true });
@@ -82,7 +75,7 @@ class Reader {
 		}
 		this.db.exec('PRAGMA query_only = 1');
 		this.trees = new Map();
-		// lower() in SQLite folds ASCII only; the server lowercases every letter.
+		// SQLite's lower() folds ASCII only; the server lowercases every letter.
 		this.lower = 'lower';
 		if (typeof this.db.function === 'function') {
 			this.db.function('unicode_lower', { deterministic: true }, (value) =>
@@ -126,18 +119,13 @@ class Reader {
 			};
 			this.version = version;
 		}
-		// Read every time: the name list is filled and marked in one transaction, with no schema change.
+		// Read every time: the name list is filled in one transaction, without a schema change.
 		this.known.labels = this.known.meta && this.labelsReady();
 		this.known.totalGames = this.db.prepare('SELECT MAX(id) AS top FROM game').get().top ?? 0;
 		return this.known;
 	}
 
-	/**
-	 * The name keys this database's own games give a FIDE id, when no other id goes by them: TWIC's
-	 * "Caruana,F" carries 2020009, so "caruana" finds the few of his games that came without the tag.
-	 * The server learns these the same way, from the tags of what it imports (player_alias).
-	 * A key that two ids share, "carlsen" for Magnus and for Henrik, names neither.
-	 */
+	/** Name keys this database's games tie to one FIDE id: TWIC's "Caruana,F" carries 2020009. */
 	learnedKeys(fideId) {
 		const facts = this.facts();
 		if (this.learnedAt !== `${this.version} ${facts.totalGames}`) {
@@ -212,7 +200,6 @@ function tree(reader, { fen }) {
 		)
 		.all(key);
 
-	// A position only one game reached has no tree row; read its single row from positions instead.
 	if (rows.length === 0) {
 		rows = db
 			.prepare(
@@ -256,9 +243,7 @@ function tree(reader, { fen }) {
 	);
 }
 
-// Games at a position, one row per game. A popular position is read in the order of the sort's
-// index, keeping the games that reached it, so the first page costs a few hundred lookups however
-// many games share the position; a rare one is read whole and sorted.
+// A popular position is read in the sort's index order, so the first page costs a page.
 function games(reader, { fen, sort, ascending, page, size }) {
 	const { db } = reader;
 	const facts = reader.facts();
@@ -300,7 +285,6 @@ function games(reader, { fen, sort, ascending, page, size }) {
 	return { fen, games: rows.slice(0, limit), hasMore: rows.length > limit };
 }
 
-// How many games reached the position, from the counted tree; a position with no tree row has at most one.
 function gamesAt(db, tables, key) {
 	const counted = db.prepare(`SELECT COALESCE(SUM(games), 0) AS n FROM ${tables.tree} WHERE key = ?`).get(key).n;
 	if (counted > 0) {
@@ -309,7 +293,7 @@ function gamesAt(db, tables, key) {
 	return db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${tables.positions} WHERE key = ? LIMIT 2)`).get(key).n;
 }
 
-// Same order as the direct query: values in the sort's direction with NULLs last, ties by id.
+// Same order as the direct query: sort direction with NULLs last, ties by id.
 function probe(db, tables, key, column, index, direction, wanted, budget) {
 	const bare = column.slice(2);
 	const reachedAt = db.prepare(`SELECT MIN(ply) AS ply FROM ${tables.positions} WHERE key = ? AND gameId = ?`);
@@ -366,13 +350,11 @@ function game(reader, { gameId }) {
 
 const TEXT_COLUMNS = 'g.start, g.length, s.path AS file, s.bytes AS bytes, t.body AS body';
 
-// An index from before the texts were kept has no gametext table; its games are read from their PGN.
 function textJoin(facts) {
 	return facts.gameTexts ? 'LEFT JOIN gametext t ON t.id = g.id' : 'LEFT JOIN (SELECT NULL AS id, NULL AS body) t ON 0';
 }
 
 function textOf(row, handles) {
-	// \n line ends either way, as the text is stored.
 	return row.body
 		? unpackText(row.body)
 		: handles.read(row.file, row.bytes, row.start, row.length).replace(/\r\n/g, '\n');
@@ -406,14 +388,12 @@ function players(reader, { q, limit = 12 }) {
 		.all(like.lower, like.lower, count);
 }
 
-// Which games are this player's on one side, as the server decides it (PlayerGameFilter): by FIDE
-// id where the game carries one, and by name only where it does not - by the folded name keys, and
-// by the exact spelling for a name too short to have a key.
+// As the server decides (PlayerGameFilter): by FIDE id where the game has one, else by name.
 function playerFilter(reader, color, { fideId, nameKeys, spellings }) {
 	const facts = reader.facts();
 	const colour = color === 'b' ? 'black' : 'white';
 	const id = Number.isSafeInteger(fideId) && fideId > 0 ? fideId : null;
-	// Without its index the id would be looked for in every game; an index still being prepared finds by name, as before.
+	// Without its index every game would be scanned; one still being prepared finds by name.
 	const byId = id !== null && facts.fideIds && facts.indexes.has(`game_${colour}_fide`);
 
 	const keys = new Set((Array.isArray(nameKeys) ? nameKeys : []).filter((key) => typeof key === 'string' && key));
@@ -422,7 +402,6 @@ function playerFilter(reader, color, { fideId, nameKeys, spellings }) {
 			keys.add(key);
 		}
 	}
-	// A spelling with a key is already found by it: equal names have equal keys.
 	const short = [
 		...new Set(
 			(Array.isArray(spellings) ? spellings : [])
@@ -460,8 +439,6 @@ function opponent(reader, { fideId, nameKeys, spellings, color, from, to, sort, 
 	return searchPage(reader, where, args, sort, ascending, page, size);
 }
 
-// What the Advanced Report overlays on the repertoire, the same as GET /api/report/opponent-games
-// answers for the archive: the opponent's most recent games, with their mainline as plain SAN.
 function opponentGames(reader, { fideId, nameKeys, spellings, color, from, to }) {
 	const opponentColor = color === 'b' ? 'b' : 'w';
 	const empty = { fideId: 0, opponentColor, gamesRead: 0, truncated: false, games: [] };
@@ -486,7 +463,7 @@ function opponentGames(reader, { fideId, nameKeys, spellings, color, from, to })
 		.all(...args, REPORT_GAMES + 1);
 
 	const kept = rows.slice(0, REPORT_GAMES);
-	// Games without a stored text are read in file order: on a spinning disk, seconds instead of minutes.
+	// Games without a stored text are read in file order: seconds instead of minutes on a disk.
 	const order = kept.map((row, at) => at).sort((a, b) => kept[a].start - kept[b].start);
 	const texts = new Array(kept.length);
 	const handles = new Files();
@@ -512,8 +489,7 @@ function opponentGames(reader, { fideId, nameKeys, spellings, color, from, to })
 	return { ...empty, gamesRead: games.length, truncated: rows.length > REPORT_GAMES, games };
 }
 
-// With positions, starts from the player's games and looks each up at the position: a player has
-// thousands of games, a position can have millions. Without, the tree is built from the games themselves.
+// From the player's games, each looked up at the position: thousands of games vs millions.
 function opponentTree(reader, { fideId, nameKeys, spellings, color, from, to, fen }) {
 	const player = playerFilter(reader, color, { fideId, nameKeys, spellings });
 	if (!player.any) {
@@ -537,7 +513,6 @@ function opponentTree(reader, { fideId, nameKeys, spellings, color, from, to, fe
 		)
 		.all(key, ...args);
 
-	// A game that came back to the position counts once, with the move it played the first time.
 	const first = new Map();
 	for (const row of rows) {
 		const seen = first.get(row.gameId);
@@ -563,8 +538,7 @@ function opponentTree(reader, { fideId, nameKeys, spellings, color, from, to, fe
 	return summarise(fen, ranked(moves));
 }
 
-// Every position of the player's games, as deep as positions are indexed, with the moves played
-// from it: built once per player and kept, so moving through the tree costs nothing more.
+// Built once per player and kept, so moving through the tree stays instant.
 function treeOfGames(reader, where, args) {
 	const name = JSON.stringify([where, args, reader.facts().totalGames]);
 	let built = reader.trees.get(name);
@@ -587,7 +561,6 @@ function treeOfGames(reader, where, args) {
 	const byKey = new Map();
 	for (const row of rows) {
 		const text = unpackText(row.body);
-		// A game that came back to the position counts once, with the move it played the first time.
 		const seen = new Set();
 		replay(sanTokens(movetextOf(text)), headerTags(text).FEN ?? null, TREE_PLIES, (key, san, uci) => {
 			const at = key.toString('hex');
@@ -662,7 +635,7 @@ function search(reader, criteria) {
 		}
 	}
 	if (text(criteria.eco)) {
-		// A prefix range rather than LIKE, so the eco index answers it; both letter cases, as LIKE did.
+		// A prefix range rather than LIKE, so the eco index answers it.
 		const prefix = criteria.eco.trim();
 		const cases = [...new Set([prefix.toUpperCase(), prefix.toLowerCase()])];
 		where.push(`(${cases.map(() => '(g.eco >= ? AND g.eco < ?)').join(' OR ')})`);
@@ -698,7 +671,6 @@ function searchPage(reader, where, args, sort, ascending, page = 0, size = 50) {
 		.all(...args, limit + 1, at * limit);
 
 	return {
-		// The ids the PGN gave; the FIDE spelling of a name lives on the server only.
 		games: rows.slice(0, limit).map((row) => ({
 			...row,
 			whiteFideName: null,
@@ -713,8 +685,7 @@ function labelMatch(facts) {
 	return facts.text ? 'id IN (SELECT rowid FROM label_text WHERE fold LIKE ?)' : 'fold LIKE ?';
 }
 
-// A typed fragment as a LIKE pattern: folded for the name list, where case and diacritics do not
-// count; lowercased for an index without one, where LIKE ignores the case of ASCII letters only.
+// Folded for the name list (case and diacritics ignored); lowercased for an index without it.
 function fragment(typed) {
 	const trimmed = typed.trim();
 	return { folded: `%${fold(trimmed)}%`, lower: `%${trimmed.toLowerCase()}%` };
@@ -788,7 +759,7 @@ function shares(whiteWins, draws, blackWins) {
 	};
 }
 
-// Rows by id, in chunks under SQLite's variable limit.
+// In chunks under SQLite's variable limit.
 function byIds(db, select, ids) {
 	const out = new Map();
 	for (let at = 0; at < ids.length; at += 500) {
@@ -800,8 +771,7 @@ function byIds(db, select, ids) {
 	return out;
 }
 
-// Source files opened once per call, each checked against the size it was indexed at: a file
-// changed since then would give back the wrong bytes.
+// Checked against the indexed size: a changed file would give back the wrong bytes.
 class Files {
 	constructor() {
 		this.open = new Map();
@@ -836,7 +806,6 @@ class Files {
 	}
 }
 
-// Only an index made before the texts were kept reads a game from its PGN.
 function unreadable(file, error) {
 	if (error.code === 'ENOENT') {
 		return (
@@ -848,8 +817,7 @@ function unreadable(file, error) {
 	return `${file} cannot be read (${error.code ?? error.message}).`;
 }
 
-// The mainline as space-separated SAN; null for a game set up from another position, which the
-// report (it walks from move one) cannot place.
+// Null for a game set up from another position: the report walks from move one.
 function mainlineOf(text) {
 	if (text === null) {
 		return null;
@@ -874,7 +842,7 @@ function dateBounds(where, args, from, to) {
 	bound(where, args, to, '<=');
 }
 
-// A game dated "2026.??.??" has a year but no day, so the bound applies to whichever column it has.
+// "2026.??.??" has a year but no day: the bound applies to whichever column it has.
 function bound(where, args, iso, op) {
 	const day = /^(\d{4})-(\d{2})-(\d{2})$/.exec((iso ?? '').trim());
 	if (!day) {
@@ -895,7 +863,6 @@ function range(where, args, column, min, max) {
 	}
 }
 
-// The smallest string greater than every string that starts with prefix.
 function after(prefix) {
 	return prefix.slice(0, -1) + String.fromCharCode(prefix.charCodeAt(prefix.length - 1) + 1);
 }

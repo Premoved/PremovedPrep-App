@@ -16,25 +16,19 @@ const DEFAULT_MAX_PLY = 40;
 
 const INDEX_VERSION = 3;
 
-// Of a positions file, as index-worker.js builds it apart from the games (mode 'positions').
 const POSITIONS_VERSION = 1;
 
-// Disk space a run is expected to take, against the PGN it reads: measured on TWIC and on
-// LumbrasGigabase (12.3 GB of PGN: 12 GB of games and texts, 17 GB of positions). With some room.
+// Disk a run takes per PGN byte, measured on TWIC and LumbrasGigabase, with some room.
 const SEARCH_PER_PGN_BYTE = 1.1;
 const POSITIONS_PER_PGN_BYTE = 1.45;
 
-// Below this much room to spare, the row says how much the run needs and how much is free.
 const TIGHT = 1.2;
 
-// The layout of an index file (its user_version), as index-worker.js writes it.
 const LAYOUT = 4;
 
-// Marks a file made by Export, in its meta table. Raised only if an export ever needs reading differently.
 const EXPORT_FORMAT = 1;
 
-// Large and rebuilt from the PGN if lost, so not in the roaming profile. Elsewhere, beside the
-// settings; not "databases" there: Chromium clears that name in user data on window start-up.
+// Not roaming (large, rebuildable); not "databases": Chromium clears that name at start-up.
 function databaseFolder(userData) {
 	if (process.platform === 'win32' && process.env.LOCALAPPDATA) {
 		return path.join(process.env.LOCALAPPDATA, 'PremovedPrep', 'Databases');
@@ -42,7 +36,6 @@ function databaseFolder(userData) {
 	return path.join(userData, 'local-databases');
 }
 
-// Where earlier versions kept the indexes.
 const OLD_FOLDERS = ['local-databases', 'databases'];
 
 // Names Windows reserves for devices, whatever the extension.
@@ -56,23 +49,19 @@ class Databases {
 		this.emit = emit;
 		this.building = new Map();
 		this.progress = new Map();
-		// Runs stopped on purpose (Stop, Remove, the application closing): their end is not a failure.
+		// Runs stopped on purpose (Stop, Remove, closing the app): their end is not a failure.
 		this.stopped = new Set();
 		this.preparing = new Map();
-		// Databases being exported or imported: a copy of the file is being made.
 		this.copying = new Set();
-		// Told true while any of the three above has work, false once none has.
 		this.stayAwake = stayAwake;
 		this.awake = false;
-		// Seconds a query may take: position lookups, then searches and the report's game reading.
 		this.queries = new QueryPool({ fast: 15_000, heavy: 30_000 }, { log: (text) => this.log('-', text) });
 		this.forgetImports();
 		this.relocate();
 		this.adoptCombined();
 	}
 
-	// The computer stays awake while a database is indexed, prepared, exported or imported.
-	// Sleep would only pause the work, but a long index would then take until the next morning.
+	// Kept awake while indexing: sleep would stretch a long index until the next morning.
 	keepAwake() {
 		const busy = this.building.size + this.preparing.size + this.copying.size > 0;
 		if (busy === this.awake) {
@@ -83,9 +72,6 @@ class Databases {
 		this.stayAwake(busy, (text) => this.log('-', text));
 	}
 
-	// The progress on a database's row, with the time left its estimate works out. shown: what the row
-	// shows, when that is not the step the estimate follows. space: the run's file and the size it
-	// is heading for, to warn while the disk is close to full.
 	showProgress(id, estimate, stage, done, total, { indexBytes = 0, shown = null, space = null } = {}) {
 		const frame = {
 			...(shown ?? { stage, done, total }),
@@ -105,12 +91,10 @@ class Databases {
 		return this.positionEntries().find((entry) => entry.id === id) ?? null;
 	}
 
-	// The positions built from a search database, if it has any.
 	positionsFor(databaseId) {
 		return this.positionEntries().find((entry) => entry.databaseId === databaseId) ?? null;
 	}
 
-	// A database indexed before positions had a file of their own keeps them in its own file.
 	positionFile(entry) {
 		return entry.combined ? (this.entry(entry.databaseId)?.index ?? entry.index) : entry.index;
 	}
@@ -121,8 +105,6 @@ class Databases {
 		});
 	}
 
-	// A search database whose file holds its positions too (indexed before the two were apart) gets
-	// them listed under Position databases, without anything being read again.
 	adoptCombined() {
 		const adopted = [];
 		const tops = new Map();
@@ -137,7 +119,6 @@ class Databases {
 					const top = db.prepare('SELECT MAX(id) AS top FROM game').get().top ?? 0;
 					tops.set(entry.id, top);
 					if (tableIn(db, 'bucket') && tableIn(db, 'pos_00') && tableIn(db, 'meta')) {
-						// Every game the file holds was read with its positions: the positions reach its last game.
 						let upTo = metaIn(db, 'gamesUpTo');
 						if (upTo === null) {
 							upTo = top;
@@ -181,7 +162,6 @@ class Databases {
 		}
 	}
 
-	// An import the application closed in the middle of: its half copy is deleted and it leaves the list.
 	forgetImports() {
 		const databases = this.settings.value.databases;
 		const unfinished = databases.filter((entry) => entry.importing === true);
@@ -195,9 +175,7 @@ class Databases {
 		this.settings.update({ databases: databases.filter((entry) => entry.importing !== true) });
 	}
 
-	// Every index into the database folder, named after its database: from an earlier version's
-	// folder, or from a numbered name. One that cannot be moved (locked, another disk) stays where
-	// it is and keeps working; the next start tries again.
+	// Moves old or numbered index names into the folder; a locked one stays where it is.
 	relocate() {
 		// First, so what is logged below lands in the log carried over.
 		for (const old of this.oldFolders) {
@@ -243,7 +221,6 @@ class Databases {
 		}
 	}
 
-	// The database's name as a file name, unique in the folder: "TGigabase2.sqlite", "TGigabase2 (2).sqlite".
 	fileNameFor(entry, taken) {
 		const current = path.basename(entry.index ?? '');
 		let base = String(entry.name ?? '')
@@ -267,9 +244,7 @@ class Databases {
 		}
 	}
 
-	// Renames the main file, '-wal' and '-shm' as one unit. A failure partway (anything but a
-	// missing source) rolls back what already moved, so the caller never records a new path for a
-	// database that is now split across the old and new folders.
+	// Main file, -wal and -shm move as one; a partial failure rolls back what moved.
 	moveIndexGroup(from, to) {
 		const done = [];
 		for (const suffix of ['', '-wal', '-shm']) {
@@ -335,7 +310,6 @@ class Databases {
 		}
 	}
 
-	// Indexes made before the sort indexes and the name list get them here, once, while staying usable.
 	async prepareAll() {
 		for (const entry of [...this.settings.value.databases]) {
 			if (entry.ready !== true || entry.version !== INDEX_VERSION || this.building.has(entry.id)) {
@@ -414,7 +388,7 @@ class Databases {
 		});
 	}
 
-	// Resolves when the preparing thread has really ended: until then it may still hold the write lock.
+	// Resolves when the preparing thread has ended: until then it may hold the write lock.
 	async stopPreparing(id) {
 		const worker = this.preparing.get(id);
 		if (!worker) {
@@ -461,7 +435,7 @@ class Databases {
 			this.write(id, { ...counted, ready: true, failure: null, updatedAt: new Date().toISOString() });
 		} catch (error) {
 			this.failed(id, entry.name, error);
-			// A partial index is kept so the run can resume; a file that never indexed anything is dropped.
+			// A partial index is kept to resume; a file that never indexed anything is dropped.
 			if (indexedGames(this.entry(id)) === 0) {
 				this.drop(id);
 			}
@@ -548,7 +522,7 @@ class Databases {
 					this.log(entry.id, `stopped part way (exit code ${code})`);
 				}
 				release();
-				// A worker told to stop also exits non-zero; resolve/reject already ran if 'done'/'failed' arrived first.
+				// A stopped worker exits non-zero too; 'done'/'failed' may have settled it already.
 				if (code !== 0) {
 					reject(new Error('Indexing stopped.'));
 				}
@@ -597,7 +571,7 @@ class Databases {
 		if (!entry) {
 			throw new Error(`No database with id ${id}`);
 		}
-		// Rebuilding starts by deleting the index: without every PGN it was made from, that loses games.
+		// Rebuilding deletes the index first: without every PGN it was made from, games are lost.
 		const absent = sourcesOf(entry).find((source) => !path.isAbsolute(source.path) || !fs.existsSync(source.path));
 		if (absent) {
 			throw new Error(
@@ -616,7 +590,6 @@ class Databases {
 		return this.run(id, true);
 	}
 
-	// One worker writes a file at a time, and positions are read from the games while they are counted.
 	notWhileCounting(databaseId) {
 		const positions = this.positionsFor(databaseId);
 		if (positions && this.building.has(positions.id)) {
@@ -631,7 +604,6 @@ class Databases {
 		try {
 			const { replaced, ...counted } = await this.build(this.entry(id), restart);
 			this.write(id, { ...counted, ready: true, failure: null, updatedAt: new Date().toISOString() });
-			// Games taken out and read again: positions kept apart still point at the old ones.
 			const positions = this.positionsFor(id);
 			if (replaced > 0 && positions && !positions.combined) {
 				this.writePositions(positions.id, { outdated: true });
@@ -646,8 +618,7 @@ class Databases {
 		}
 	}
 
-	// Kept on the entry, so the reason is still there for a page opened later or after a restart,
-	// and announced, for a database that is dropped because nothing of it was indexed.
+	// Kept on the entry, so a page opened later or after a restart still sees why.
 	failed(id, name, error) {
 		if (this.stopped.delete(id)) {
 			return;
@@ -675,7 +646,6 @@ class Databases {
 		return true;
 	}
 
-	// Throws, with the reason, when the disk has no room to index this PGN.
 	roomForPgn(file) {
 		roomToIndex(this.directory, fs.statSync(file).size * SEARCH_PER_PGN_BYTE);
 	}
@@ -694,10 +664,8 @@ class Databases {
 			name: search?.name ?? entry.name ?? '',
 			location: file,
 			combined: entry.combined === true,
-			// Sharing its search database's file, it has no size of its own.
 			bytes: entry.combined ? null : diskSize(file),
 			positions: entry.positions ?? 0,
-			// Games added to the search database since the positions were last counted.
 			newGames: entry.ready === true ? Math.max(0, (search?.topId ?? 0) - (entry.upTo ?? 0)) : 0,
 			outdated: entry.outdated === true,
 			ready: entry.ready === true,
@@ -709,7 +677,6 @@ class Databases {
 		};
 	}
 
-	// The search databases positions can be built from, with the room each would take.
 	positionCandidates() {
 		const free = freeBytes(this.directory);
 		return {
@@ -720,7 +687,6 @@ class Databases {
 					databaseId: entry.id,
 					name: entry.name,
 					needed: Math.round(pgnBytes(entry) * POSITIONS_PER_PGN_BYTE),
-					// Only once its games are all in: positions are read from them.
 					available:
 						entry.ready === true &&
 						entry.version === INDEX_VERSION &&
@@ -730,12 +696,10 @@ class Databases {
 		};
 	}
 
-	// Positions for a search database, in a file of their own beside it.
 	addPositions(databaseId) {
 		return this.countPositions(this.newPositions(databaseId), true);
 	}
 
-	// Listed, and the reason it cannot be given right away if there is one; counting is then started apart.
 	newPositions(databaseId) {
 		const search = this.entry(databaseId);
 		if (!search) {
@@ -755,7 +719,6 @@ class Databases {
 				path.basename(entry.index).toLowerCase(),
 			),
 		);
-		// Beside its search database, under the same name: "TGigabase2.sqlite", "TGigabase2.positions.sqlite".
 		const base = path.basename(search.index).replace(/\.sqlite$/i, '');
 		let index = path.join(this.directory, `${base}.positions.sqlite`);
 		for (let copy = 2; taken.has(path.basename(index).toLowerCase()) || fs.existsSync(index); copy++) {
@@ -779,12 +742,10 @@ class Databases {
 		return id;
 	}
 
-	// Counts the games added since the last count; from nothing when games were read again under it.
 	updatePositions(id) {
 		return this.countPositions(id, this.checkUpdate(id));
 	}
 
-	// Throws when it cannot be done now; otherwise whether it starts from nothing.
 	checkUpdate(id) {
 		const entry = this.positionEntry(id);
 		if (!entry) {
@@ -815,7 +776,7 @@ class Databases {
 			this.emit('db.changed', {});
 			return this.positionsCard(this.positionEntry(id));
 		} catch (error) {
-			// A first count cut short is resumed later; an update cut short leaves the old count usable.
+			// A cut-short first count resumes later; a cut-short update keeps the old count.
 			if (restart || this.positionEntry(id)?.upTo === 0) {
 				this.writePositions(id, { ready: false });
 			}
@@ -847,14 +808,12 @@ class Databases {
 				},
 			});
 			this.building.set(entry.id, worker);
-			// Positions per game read, for guessing how many buckets a few new games reach.
 			const estimate = new Estimate(this.settings.value.countingSpeed, { perUnit: 38 });
 			const expected = entry.combined ? null : pgnBytes(search) * POSITIONS_PER_PGN_BYTE;
 			this.keepAwake();
 			let answered = false;
 			const release = () => {
 				answered = true;
-				// How fast this computer counts, for the next run's first estimate.
 				const speed = estimate.countSecondsPerByte();
 				if (speed !== null) {
 					this.settings.update({ countingSpeed: speed });
@@ -872,7 +831,6 @@ class Databases {
 					return;
 				}
 				if (message.type === 'progress') {
-					// One percentage for the whole run: reading the games takes about 70% of it, counting the rest.
 					const share = message.total > 0 ? Math.min(1, message.done / message.total) : 0;
 					const whole = message.stage === 'reading' ? 0.7 * share : 0.7 + 0.3 * share;
 					this.showProgress(entry.id, estimate, message.stage, message.done, message.total, {
@@ -919,8 +877,6 @@ class Databases {
 		return true;
 	}
 
-	// Its file deleted; kept in its search database's file, its tables taken out of that file, unless
-	// that file is about to go anyway (strip false).
 	async dropPositions(id, { strip = true } = {}) {
 		const entry = this.positionEntry(id);
 		if (!entry) {
@@ -946,7 +902,6 @@ class Databases {
 		}
 	}
 
-	// A search database's own file loses the positions it kept: it is shown as compacting meanwhile.
 	stripPositions(search) {
 		return new Promise((resolve, reject) => {
 			const worker = new Worker(unpacked(path.join(__dirname, 'index-worker.js')), {
@@ -991,7 +946,6 @@ class Databases {
 		});
 	}
 
-	/** The file of a position database, for showing it in the file manager. */
 	positionsLocation(id) {
 		const entry = this.positionEntry(id);
 		if (!entry) {
@@ -1024,7 +978,6 @@ class Databases {
 		return this.ask('heavy', databaseId, 'opponentGames', scope, channel);
 	}
 
-	// From the database's positions when they cover all its games; built from the games otherwise.
 	opponentTree(databaseId, scope, channel) {
 		const positions = this.positionsFor(databaseId);
 		const search = this.entry(databaseId);
@@ -1048,7 +1001,6 @@ class Databases {
 		if (!entry) {
 			throw new Error(`No position database with id ${positionsId}`);
 		}
-		// Usable while new games are being added to it; not before its first count is done.
 		if (entry.ready !== true) {
 			throw new Error('Those positions are still being counted.');
 		}
@@ -1089,7 +1041,6 @@ class Databases {
 		return true;
 	}
 
-	// One file with the whole database, which Import opens on any computer without its PGNs.
 	async exportTo(id, target) {
 		const entry = this.entry(id);
 		if (!entry) {
@@ -1135,8 +1086,7 @@ class Databases {
 		}
 	}
 
-	// A file made by Export, copied in as a database of its own. Listed while it copies, so its
-	// progress shows; it leaves the list again if the file is not a whole, current export.
+	// Listed while it copies; removed if the file is not a whole, current export.
 	async importFrom(file) {
 		const bytes = fs.statSync(file).size;
 		fs.mkdirSync(this.directory, { recursive: true });
@@ -1188,7 +1138,6 @@ class Databases {
 				importing: false,
 				updatedAt: new Date().toISOString(),
 			});
-			// An export of a database that kept its positions in its own file brings them along.
 			if (combined) {
 				const positionsId = this.settings.takeDatabaseId();
 				this.settings.update({
@@ -1225,7 +1174,6 @@ class Databases {
 		}
 	}
 
-	// A plain file copy, with its progress shown on the database's row.
 	async copy(id, stage, from, to, total) {
 		const estimate = new Estimate();
 		const report = (done) => this.showProgress(id, estimate, stage, done, total);
@@ -1259,7 +1207,6 @@ class Databases {
 		this.keepAwake();
 	}
 
-	// Every reader of a search database or of a positions file lets go of it.
 	async close(id) {
 		const entry = this.entry(id);
 		const positions = entry ? this.positionsFor(id) : this.positionEntry(id);
@@ -1271,7 +1218,6 @@ class Databases {
 		}
 	}
 
-	/** The index file of a database, for showing it in the file manager. */
 	location(id) {
 		const entry = this.entry(id);
 		if (!entry) {
@@ -1319,7 +1265,6 @@ class Databases {
 		this.settings.update({ databases: this.settings.value.databases.filter((database) => database.id !== id) });
 	}
 
-	// SQLite's -wal and -shm files of databases removed by an earlier version, which left them behind.
 	sweep() {
 		const kept = new Set(
 			[...this.settings.value.databases, ...this.positionEntries()].map((entry) =>
@@ -1356,7 +1301,6 @@ class Databases {
 	}
 }
 
-// Everything written so far into the main file, so that file alone is the whole database.
 function checkpoint(index) {
 	const db = new DatabaseSync(index);
 	try {
@@ -1369,8 +1313,7 @@ function checkpoint(index) {
 	}
 }
 
-// Turns a copy of an index into an export: one file (no -wal beside it), marked as an export, and
-// with only the names of the PGNs it was made from: their folders mean nothing on another computer.
+// An export: one file, marked, with only PGN names (their folders mean nothing elsewhere).
 function seal(file, maxPly) {
 	const db = new DatabaseSync(file);
 	try {
@@ -1392,7 +1335,6 @@ class ImportError extends Error {
 	constructor(message, code = 'FAILED', detail = null) {
 		super(message);
 		this.code = code;
-		// For indexing.log only.
 		this.detail = detail;
 	}
 }
@@ -1400,8 +1342,6 @@ class ImportError extends Error {
 const NOT_AN_EXPORT = 'This file is not a database exported from PremovedPrep.';
 const INCOMPLETE = 'This file is not a whole export. Export the database again and import the new file.';
 
-// What the list needs about an imported file, once it is known to be a whole export this version
-// reads; the file is then switched to WAL like every other index.
 function opened(file) {
 	let db;
 	try {
@@ -1441,7 +1381,6 @@ function opened(file) {
 		}
 		const games = db.prepare('SELECT COUNT(*) AS n FROM game').get().n;
 		const topId = db.prepare('SELECT MAX(id) AS top FROM game').get().top ?? 0;
-		// Exported from a database that kept its positions in its own file: they come with it.
 		const combined = tableIn(db, 'bucket') && tableIn(db, 'pos_00');
 		const positions = combined ? db.prepare('SELECT COALESCE(SUM(positions), 0) AS n FROM bucket').get().n : 0;
 		const upTo = combined ? (metaIn(db, 'gamesUpTo') ?? topId) : 0;
@@ -1487,7 +1426,6 @@ function roomFor(directory, bytes) {
 	} catch {
 		return;
 	}
-	// Room for the copy, and for the -wal SQLite keeps beside it while it is used.
 	if (free < bytes * 1.05 + 100e6) {
 		throw new Error(
 			`Not enough free space: the copy needs ${(bytes / 1e9).toFixed(1)} GB, the disk has ${(free / 1e9).toFixed(1)} GB.`,
@@ -1495,7 +1433,6 @@ function roomFor(directory, bytes) {
 	}
 }
 
-// Refuses before indexing, rather than filling the disk part way.
 function roomToIndex(directory, bytes) {
 	const free = freeBytes(directory);
 	if (free !== null && free < bytes) {
@@ -1515,7 +1452,6 @@ function freeBytes(directory) {
 	}
 }
 
-// What a run still needs and what the disk has, when it has less than TIGHT times that.
 function tightSpace(file, expected, current) {
 	const free = freeBytes(path.dirname(file));
 	const needed = Math.max(0, expected - current);
@@ -1529,7 +1465,6 @@ function gigabytes(bytes) {
 	return (bytes / 1e9).toFixed(bytes < 10e9 ? 1 : 0);
 }
 
-// The PGN a database was read from, which its size on disk follows.
 function pgnBytes(entry) {
 	return sourcesOf(entry).reduce((sum, source) => sum + (Number(source.bytes) || 0), 0);
 }
@@ -1590,7 +1525,7 @@ function indexedGames(entry) {
 	}
 }
 
-// True when it cannot be read either: a broken index is for the next indexing run to report, not this check.
+// Unreadable too: a broken index is for the next indexing run to report.
 function prepared(entry) {
 	try {
 		const db = new DatabaseSync(entry.index, { readOnly: true });
@@ -1625,7 +1560,6 @@ function card(entry) {
 		games: entry.games,
 		positions: entry.positions,
 		maxPly: entry.maxPly,
-		// The database's own file: once a PGN is read, its games are kept here and the PGN is not needed.
 		location: entry.index,
 		bytes: diskSize(entry.index),
 		pgnBytes: pgnBytes(entry),

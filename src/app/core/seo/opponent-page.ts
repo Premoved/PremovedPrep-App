@@ -1,4 +1,4 @@
-/** Mirror functions/search/opponent/[slug].ts and sitemap-opponents.xml.ts; keep all three in step. */
+/** Mirrors functions/search/opponent/[slug].ts and sitemap-opponents.xml.ts: keep in step. */
 export function opponentSearchPath(name: string, fideId: number): string {
 	const words = name
 		.normalize('NFD')

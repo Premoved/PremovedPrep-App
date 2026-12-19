@@ -2,10 +2,7 @@ import { Directive, ElementRef, OnDestroy, OnInit, inject } from '@angular/core'
 import { hideValidationBubble, hideValidationBubbleWithin, showValidationBubble } from './validation-bubble';
 import { isValidatedField, validationMessageFor } from './validation-message';
 
-// Every form validates the same way in every browser: the browser still decides what is valid
-// (required, type="email", minlength...), but the form is novalidate and the message is ours.
-// Left to the browser, Firefox for Android blocks the submit and says nothing at all, and Chrome
-// speaks the browser's language rather than the page's.
+/** The browser decides validity, but the form is novalidate and the message is ours. */
 @Directive({
 	// eslint-disable-next-line @angular-eslint/directive-selector -- every form in a component that imports this, so none can forget it
 	selector: 'form',
@@ -15,8 +12,7 @@ import { isValidatedField, validationMessageFor } from './validation-message';
 export class FormValidationDirective implements OnInit, OnDestroy {
 	private readonly form = inject<ElementRef<HTMLFormElement>>(ElementRef).nativeElement;
 
-	// On the document, in the capture phase: it runs before any (submit) handler on the form itself,
-	// whatever order Angular registered them in, and stopping it there means they never run.
+	// Capture phase on the document: runs before, and can stop, any (submit) handler on the form.
 	private readonly onSubmit = (event: Event): void => {
 		if (event.target !== this.form) return;
 

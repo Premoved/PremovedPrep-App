@@ -17,7 +17,6 @@ export class AgentSelectionStore {
 	private readonly auth = inject(AuthService);
 
 	private readonly _databaseId = signal<number | null>(read(DATABASE_KEY));
-	// Chosen apart from the search database: Opening tree and Games list read these.
 	private readonly _positionsId = signal<number | null>(read(POSITIONS_KEY));
 	private readonly _defaultEngineId = signal<number | null>(read(ENGINE_KEY));
 
@@ -43,7 +42,6 @@ export class AgentSelectionStore {
 		return this.bridge.positionDatabases().find((card) => card.id === id) ?? null;
 	});
 
-	/** The search database a game id from Opening tree or Games list belongs to; null for the Cloud database. */
 	readonly positionsGames = computed(() => this.positions()?.databaseId ?? null);
 
 	readonly defaultEngine = computed<LocalEngineCard | null>(() => {
@@ -53,13 +51,11 @@ export class AgentSelectionStore {
 		const engines = this.bridge.engines();
 		const id = this._defaultEngineId();
 		const chosen = id === null ? null : engines.find((card) => card.id === id);
-		// Nothing chosen, or it's gone: fall back to the bundled engine, then to whatever else there is.
 		return chosen ?? engines.find((card) => card.bundled) ?? engines[0] ?? null;
 	});
 
 	readonly usingLocalDatabase = computed(() => this.database() !== null);
 
-	// No local database chosen means the Cloud database, which is only open to a signed-in account.
 	readonly usingCloudDatabase = computed(() => this._databaseId() === null && this.auth.isLoggedIn());
 
 	readonly noDatabase = computed(() => this.database() === null && !this.auth.isLoggedIn());
@@ -71,7 +67,6 @@ export class AgentSelectionStore {
 	constructor() {
 		effect(() => this.reconcile());
 
-		// Keeps this tab's selection in step when another tab changes it.
 		window.addEventListener('storage', (event) => {
 			if (event.key === null || event.key === DATABASE_KEY || event.key === POSITIONS_KEY || event.key === ENGINE_KEY) {
 				this.adoptExternalChange();
