@@ -1,6 +1,7 @@
 import {
 	ChangeDetectionStrategy,
 	Component,
+	ElementRef,
 	computed,
 	effect,
 	inject,
@@ -105,6 +106,7 @@ const CLOUD_UNREACHABLE = 'Cloud collections not reachable. Check your internet 
 })
 export class CollectionsPageComponent {
 	private readonly api = inject(CollectionApiService);
+	private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
 	private readonly router = inject(Router);
 	private readonly route = inject(ActivatedRoute);
 	private readonly notify = inject(NotificationService);
@@ -473,7 +475,7 @@ export class CollectionsPageComponent {
 	}
 
 	onShortcut(event: KeyboardEvent): void {
-		if (this.editor() || isTyping(event.target)) {
+		if (this.editor() || isTyping(event.target) || !this.host.nativeElement.isConnected) {
 			return;
 		}
 		const modifier = event.ctrlKey || event.metaKey;
@@ -483,7 +485,7 @@ export class CollectionsPageComponent {
 			this.selectAll();
 			return;
 		}
-		if (modifier && event.key.toLowerCase() === 'c') {
+		if (modifier && event.key.toLowerCase() === 'c' && !selectsText()) {
 			this.copySelection(true);
 			return;
 		}
@@ -1197,4 +1199,8 @@ function isTyping(target: EventTarget | null): boolean {
 	}
 	const tag = element.tagName;
 	return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
+}
+
+function selectsText(): boolean {
+	return (globalThis.getSelection?.()?.toString() ?? '').length > 0;
 }

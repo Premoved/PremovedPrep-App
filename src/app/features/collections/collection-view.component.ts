@@ -617,7 +617,7 @@ export class CollectionViewComponent {
 	}
 
 	onShortcut(event: KeyboardEvent): void {
-		if (this.draft() || isTyping(event.target)) {
+		if (this.draft() || isTyping(event.target) || !this.host.nativeElement.isConnected) {
 			return;
 		}
 		const modifier = event.ctrlKey || event.metaKey;
@@ -627,7 +627,7 @@ export class CollectionViewComponent {
 			this.selectAll();
 			return;
 		}
-		if (modifier && event.key.toLowerCase() === 'c') {
+		if (modifier && event.key.toLowerCase() === 'c' && !selectsText()) {
 			this.copySelection(true);
 			return;
 		}
@@ -1377,4 +1377,8 @@ function fileName(name: string): string {
 		.replace(/[\\/:*?"<>|]/g, '-')
 		.trim();
 	return cleaned.length > 0 ? cleaned.slice(0, 80) : 'collection';
+}
+
+function selectsText(): boolean {
+	return (globalThis.getSelection?.()?.toString() ?? '').length > 0;
 }

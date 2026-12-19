@@ -706,7 +706,11 @@ export class LocalCollectionViewComponent {
 
 	onShortcut(event: KeyboardEvent): void {
 		const target = event.target as HTMLElement | null;
-		if (this.draft() || (target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable))) {
+		if (
+			this.draft() ||
+			!this.host.nativeElement.isConnected ||
+			(target && (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable))
+		) {
 			return;
 		}
 		if (event.key === 'Escape' && this.picked().size > 0 && !this.menu()) {
@@ -727,7 +731,7 @@ export class LocalCollectionViewComponent {
 		if (key === 'a') {
 			event.preventDefault();
 			this.selectAll();
-		} else if (key === 'c' && this.actionCount() > 0) {
+		} else if (key === 'c' && this.actionCount() > 0 && !selectsText()) {
 			void this.copySelection(true);
 		} else if (key === 'x' && this.actionCount() > 0) {
 			void this.copySelection(false);
@@ -1048,4 +1052,8 @@ function joinPgn(items: readonly ItemDetail[]): string {
 		.map((item) => item.pgn?.trim() ?? '')
 		.filter((text) => text.length > 0)
 		.join('\n\n');
+}
+
+function selectsText(): boolean {
+	return (globalThis.getSelection?.()?.toString() ?? '').length > 0;
 }
