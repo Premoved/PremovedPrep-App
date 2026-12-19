@@ -12,7 +12,12 @@ permissions:
   contents: read
 
 jobs:
+  # The release is built only from a commit that passes every check.
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   build:
+    needs: verify
     strategy:
       fail-fast: false
       matrix:

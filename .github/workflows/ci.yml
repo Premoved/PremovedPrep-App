@@ -4,11 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manual re-run.
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.ref }}-${{ github.workflow }}
   cancel-in-progress: true
 
 permissions:
@@ -26,18 +26,20 @@ jobs:
           node-version: '24'
           cache: npm
 
-      # Clean install from package-lock.json.
       - run: npm ci
 
-      # Fail fast.
       - name: Formatting
-        run: npx prettier --check "src/**/*.{ts,scss,css}" "shell/**/*.js" "tools/*.mjs"
+        run: npm run check:format
 
       - name: Signal calls in templates
         run: npm run check:signals
 
       - name: Bindings
         run: npm run check:bindings
+
+      # The engine session under simulated freezes and timeouts.
+      - name: UCI session
+        run: npm run check:uci
 
       - name: Types (app)
         run: npx tsc -p tsconfig.app.json --noEmit
@@ -48,17 +50,20 @@ jobs:
       - name: Types (specs)
         run: npx tsc -p tsconfig.spec.json --noEmit
 
-      # Local database queries against a small index built here, checked by brute force.
+      # Local database queries against a small index, checked by brute force.
       - name: Local queries
         run: npm run check:queries
 
-      # The offline player list, built from a list served as the server serves it.
+      # The offline player list, built as the server serves it.
       - name: Player list
         run: npm run check:players
 
-      # Export and Import of a database, end to end.
       - name: Export and import
         run: npm run check:transfer
+
+      # The indexer reaches into chess.js internals: a chess.js update must not change a position.
+      - name: Replay
+        run: npm run check:replay
 
       - name: Lint
         run: npm run lint
@@ -66,13 +71,12 @@ jobs:
       - name: Unit tests
         run: npm test -- --watch=false
 
-      # Template type-check and budgets; piece and sound assets are skipped in CI.
+      # Piece and board assets are skipped in CI.
       - name: Production build
         run: npm run build
         env:
           PREMOVEDPREP_SKIP_ASSETS: '1'
 
-      # The shell is plain Node: at least parse every file it will load at run time.
       - name: Shell syntax
         run: node --check shell/main.js && node --check shell/preload.js && node --check shell/local-server.js
 

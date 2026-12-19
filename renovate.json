@@ -31,7 +31,7 @@
 			"automergeType": "pr"
 		},
 		{
-			"description": "Minor for runtime dependencies: PR, reviewed by a human. CI has no DOM or visual coverage yet, so a subtle rendering change would pass it unnoticed. Flip `automerge` to true once the visual layer from ADR-0010 exists.",
+			"description": "Minor for runtime dependencies: PR, reviewed by a human. CI has no visual coverage, so a subtle rendering change would pass it unnoticed.",
 			"matchDepTypes": ["dependencies"],
 			"matchUpdateTypes": ["minor"],
 			"groupName": "runtime minors",
@@ -44,8 +44,7 @@
 			"automerge": false,
 			"labels": ["dependencies", "angular", "needs-migration"],
 			"prBodyNotes": [
-				":warning: Do not merge as a plain version bump. Run `ng update @angular/core@<major> @angular/cli@<major>` locally - it applies code migrations this PR does not contain.",
-				"Then walk the manual UI checklist in docs/adr/0010-dependency-policy.md."
+				":warning: Do not merge as a plain version bump. Run `ng update @angular/core@<major> @angular/cli@<major>` locally - it applies code migrations this PR does not contain."
 			]
 		},
 		{
@@ -57,6 +56,13 @@
 			"prBodyNotes": [
 				":warning: Touches board rendering. Check coordinates, piece artwork, arrows/circles and the setup mini-board before merging."
 			]
+		},
+		{
+			"description": "Actions in the workflows: low risk, pinned by tag, so keeping them current is cheap.",
+			"matchManagers": ["github-actions"],
+			"groupName": "github actions",
+			"automerge": true,
+			"automergeType": "pr"
 		},
 		{
 			"description": "Every major is a manual decision, with no exception.",

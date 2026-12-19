@@ -27,7 +27,7 @@
 		"check:queries": "node tools/check-queries.mjs",
 		"check:players": "node tools/check-players.mjs",
 		"check:transfer": "node tools/check-transfer.mjs",
-		"check:uci": "tsc --strict --target ES2022 --module nodenext --moduleResolution nodenext --outDir dist/uci-check tools/uci-session-check.ts && node dist/uci-check/tools/uci-session-check.js",
+		"check:uci": "tsc -p tools/tsconfig.uci.json && node dist/uci-check/tools/uci-session-check.js",
 		"check": "npm run check:signals && npm run check:bindings && npm run check:uci && npm run check:replay && npm run check:queries && npm run check:players && npm run check:transfer && npm run lint && tsc -p tsconfig.app.json --noEmit && tsc -p tsconfig.worker.json --noEmit && tsc -p tsconfig.spec.json --noEmit",
 		"lint": "ng lint",
 		"assets:pieces": "node tools/fetch-lichess-pieces.mjs",
@@ -35,7 +35,8 @@
 		"assets": "npm run assets:pieces && npm run assets:boards",
 		"dist:mac": "npm run build && electron-builder --mac dmg --publish never",
 		"dist:linux": "npm run build && electron-builder --linux AppImage --publish never",
-		"engine": "node tools/fetch-engine.mjs"
+		"engine": "node tools/fetch-engine.mjs",
+		"check:format": "prettier --check \"src/**/*.{ts,scss,css}\" \"tools/*.mjs\" \"shell/**/*.js\""
 	},
 	"dependencies": {
 		"chess.js": "^1.4.0"
