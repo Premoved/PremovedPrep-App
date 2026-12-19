@@ -9,13 +9,7 @@ import { RouterLink } from '@angular/router';
 	template: `
 		<div class="signed-out">
 			<p class="headline">You are not signed in.</p>
-			<p class="detail">
-				<a routerLink="/login">Sign in</a> to access all features
-				@if (what()) {
-					{{ ' — ' + what() }}
-				}
-				.
-			</p>
+			<p class="detail"><a routerLink="/login">Sign in</a> to access all features{{ what() ? ' — ' + what() : '' }}.</p>
 		</div>
 	`,
 	styles: `
