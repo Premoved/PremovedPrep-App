@@ -172,9 +172,16 @@ export class CollectionApiService {
 		);
 	}
 
-	updateItem(itemId: number, pgn: string, itemType?: ItemType): Observable<ItemSummary> {
+	/** With a base, the server refuses (409) a save over an entry changed since that version. */
+	updateItem(itemId: number, pgn: string, itemType?: ItemType, base?: string | null): Observable<ItemSummary> {
 		return from(this.sealItem({ pgn })).pipe(
-			switchMap((payload) => this.http.put<ItemRow>(`${this.baseUrl}/items/${itemId}`, { payload, itemType })),
+			switchMap((payload) =>
+				this.http.put<ItemRow>(`${this.baseUrl}/items/${itemId}`, {
+					payload,
+					itemType,
+					baseUpdatedAt: base ?? undefined,
+				}),
+			),
 			switchMap((row) => from(this.openItem(row))),
 			tap((item) => this.changes.cloud(item.collectionId)),
 		);

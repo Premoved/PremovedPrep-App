@@ -16,7 +16,7 @@ import {
 	viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { Observable, catchError, of, shareReplay } from 'rxjs';
+import { Observable, catchError, firstValueFrom, of, shareReplay } from 'rxjs';
 import { DEFAULT_FEN } from '../../core/chess/fen.util';
 import { composePgnFile } from '../../core/chess/pgn-file';
 import { PgnParserService } from '../../core/chess/pgn-parser.service';
@@ -51,6 +51,7 @@ import { TabsStore } from '../../core/tabs/tabs.store';
 import { gameHeadersLabel } from '../../core/chess/game-headers';
 import { OpeningExplorerStore } from './state/opening-explorer.store';
 import { ReportStore } from './state/report.store';
+import { EntryVersionStore } from './state/entry-version.store';
 import { GameSequenceStore } from '../../core/services/game-sequence.store';
 
 @Component({
@@ -68,6 +69,7 @@ import { GameSequenceStore } from '../../core/services/game-sequence.store';
 		GamePreviewStore,
 		LineFollowStore,
 		ReportStore,
+		EntryVersionStore,
 	],
 	changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -92,6 +94,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 	private readonly localShelf = inject(LocalShelfService);
 	private readonly router = inject(Router);
 	private readonly confirmDialog = inject(ConfirmService);
+	private readonly version = inject(EntryVersionStore);
 	private readonly selection = inject(AgentSelectionStore);
 
 	readonly game = input<string | undefined>(undefined);
@@ -276,6 +279,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			line: this.cursorLine(),
 			isStudy: this.tree.isStudy(),
 			itemId: this.openItemId(),
+			base: this.version.base(),
 			savedAt: Date.now(),
 		});
 		if (!kept && this.draftKept) {
@@ -313,6 +317,10 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			this.tree.goToLine(draft.line);
 			board.refresh();
 			this.tree.markDirty();
+			// The draft was edited over the version it was opened at, not over the one just read.
+			if (draft.base !== undefined) {
+				this.version.base.set(draft.base);
+			}
 			return true;
 		} catch {
 			this.drafts.clear(this.tabSlot);
@@ -323,6 +331,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 	constructor() {
 		// Answers for its tab while detached and off screen.
 		this.tabs.claimTab(this.tabSlot, this);
+		this.version.reload = () => this.reloadEntry();
 		inject(DestroyRef).onDestroy(() => this.tabs.releaseTab(this.tabSlot, this));
 
 		effect(() => {
@@ -432,27 +441,7 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			if (!id || this.game() || !board || this.loadedItem === id) return;
 
 			this.loadedItem = id;
-
-			const layer = this.preloadRepertoire(Number(id));
-
-			this.collections.getItem(Number(id)).subscribe({
-				next: (detail) => {
-					const parsed = this.pgn.parse(detail.pgn);
-					this.tree.adopt(parsed.root, parsed.headers, detail.itemType === 'STUDY');
-					board.refresh();
-					this.openAtPly(board);
-					this.tree.markSaved();
-					// This tab's unsaved work on the entry wins over the server's copy.
-					this.restoreDraft(board, Number(id));
-					this.loadSiblings(detail.collectionId);
-
-					this.openLocalEntry.set(null);
-					this.openItemType.set(detail.itemType);
-					if (detail.itemType === 'MAIN_LINE') {
-						this.applyRepertoire(layer, board, true);
-					}
-				},
-			});
+			this.openCloudItem(Number(id), board, true).catch(() => undefined);
 		});
 
 		effect(() => {
@@ -461,35 +450,78 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			if (!id || this.game() || this.item() || !board || this.loadedLocal === id) return;
 
 			this.loadedLocal = id;
-
-			this.localShelf
-				.entry(id)
-				.then(async (detail) => {
-					const parsed = this.pgn.parse(detail.pgn);
-					this.tree.adopt(parsed.root, parsed.headers, detail.itemType === 'STUDY');
-					board.refresh();
-					this.openAtPly(board);
-					this.tree.markSaved();
-
-					// A .pgn carries no shelf: type and colour come from here.
-					this.openLocalEntry.set({
-						id,
-						kind: detail.kind,
-						color: detail.color,
-						itemType: detail.itemType as ItemType,
-					});
-					this.openItemType.set(detail.itemType as ItemType);
-					this.loadLocalSiblings(detail.collectionId);
-
-					if (detail.itemType === 'MAIN_LINE') {
-						const links = await this.localShelf.repertoireTree(id).catch(() => null);
-						this.applyRepertoire(of(links), board, true);
-					}
-				})
-				.catch((error: Error) => {
-					this.notify.error(error.message);
-				});
+			this.openLocal(id, board).catch((error: Error) => {
+				this.notify.error(error.message);
+			});
 		});
+	}
+
+	private openCloudItem(id: number, board: ChessBoardComponent, keepDraft: boolean): Promise<void> {
+		const layer = this.preloadRepertoire(id);
+		return firstValueFrom(this.collections.getItem(id)).then((detail) => {
+			const parsed = this.pgn.parse(detail.pgn);
+			this.tree.adopt(parsed.root, parsed.headers, detail.itemType === 'STUDY');
+			board.refresh();
+			this.openAtPly(board);
+			this.tree.markSaved();
+			this.version.base.set(detail.updatedAt);
+			// This tab's unsaved work on the entry wins over the server's copy.
+			if (keepDraft) {
+				this.restoreDraft(board, id);
+			}
+			this.loadSiblings(detail.collectionId);
+
+			this.openLocalEntry.set(null);
+			this.openItemType.set(detail.itemType);
+			if (detail.itemType === 'MAIN_LINE') {
+				this.applyRepertoire(layer, board, true);
+			}
+		});
+	}
+
+	private async openLocal(id: string, board: ChessBoardComponent): Promise<void> {
+		const detail = await this.localShelf.entry(id);
+		const parsed = this.pgn.parse(detail.pgn);
+		this.tree.adopt(parsed.root, parsed.headers, detail.itemType === 'STUDY');
+		board.refresh();
+		this.openAtPly(board);
+		this.tree.markSaved();
+		this.version.base.set(detail.pgn);
+
+		// A .pgn carries no shelf: type and colour come from here.
+		this.openLocalEntry.set({
+			id,
+			kind: detail.kind,
+			color: detail.color,
+			itemType: detail.itemType as ItemType,
+		});
+		this.openItemType.set(detail.itemType as ItemType);
+		this.loadLocalSiblings(detail.collectionId);
+
+		if (detail.itemType === 'MAIN_LINE') {
+			const links = await this.localShelf.repertoireTree(id).catch(() => null);
+			this.applyRepertoire(of(links), board, true);
+		}
+	}
+
+	/** Drops this board's unsaved work for the version saved elsewhere. */
+	private async reloadEntry(): Promise<void> {
+		const board = this.board();
+		if (!board) {
+			return;
+		}
+		this.drafts.clear(this.tabSlot);
+		const local = this.openLocalEntry();
+		const itemId = this.openItemId();
+		try {
+			if (local !== null) {
+				await this.openLocal(local.id, board);
+			} else if (itemId !== null) {
+				await this.openCloudItem(itemId, board, false);
+			}
+		} catch (error) {
+			this.notify.error(error instanceof Error ? error.message : String(error));
+		}
 	}
 
 	readonly openLocalEntry = signal<LocalOpenEntry | null>(null);
@@ -649,25 +681,23 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 			annotator: headers.annotator ?? null,
 		});
 
-		return await new Promise<boolean>((resolve) => {
-			this.collections.updateItem(itemId, pgn).subscribe({
-				next: () => {
-					this.tree.markSaved();
-					// A trunk's moves may also be a model game's, so the layer is re-read.
-					if (this.openItemType() === 'MAIN_LINE') {
-						this.refreshRepertoire(itemId);
-					}
-					this.notify.info('Saved.');
-					resolve(true);
-				},
-				error: (err: Error) => {
-					if (!this.cloud.reportFull(err)) {
-						this.notify.error(err.message);
-					}
-					resolve(false);
-				},
-			});
-		});
+		try {
+			if ((await this.version.saveCloud(itemId, pgn)) === null) {
+				return false;
+			}
+		} catch (err) {
+			if (!this.cloud.reportFull(err)) {
+				this.notify.error(err instanceof Error ? err.message : String(err));
+			}
+			return false;
+		}
+		this.tree.markSaved();
+		// A trunk's moves may also be a model game's, so the layer is re-read.
+		if (this.openItemType() === 'MAIN_LINE') {
+			this.refreshRepertoire(itemId);
+		}
+		this.notify.info('Saved.');
+		return true;
 	}
 
 	@HostListener('window:keydown', ['$event'])
@@ -730,7 +760,9 @@ export class AnalysisBoardComponent implements AfterViewInit, OnDestroy {
 		});
 
 		try {
-			await this.localShelf.replaceEntry(entryId, pgn);
+			if (!(await this.version.saveLocal(entryId, pgn))) {
+				return false;
+			}
 			this.tree.markSaved();
 			// A trunk's moves may also be a model game's, so the layer is re-read.
 			if (this.openItemType() === 'MAIN_LINE') {

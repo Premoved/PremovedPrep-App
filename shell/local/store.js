@@ -327,8 +327,12 @@ class LocalStore {
 		return { added: added.length, total: existing.length + added.length };
 	}
 
-	async replaceEntry(entryId, pgn) {
+	/** expected: the entry's text when it was opened; changed since, the save is refused. */
+	async replaceEntry(entryId, pgn, expected) {
 		const { file, index, games } = await this.locate(entryId);
+		if (typeof expected === 'string' && !same(compose(games[index].tags, games[index].movetext), expected)) {
+			throw coded('CONFLICT', 'This entry was changed elsewhere');
+		}
 		const replacement = parseGames(String(pgn ?? ''));
 		if (replacement.length === 0) {
 			throw coded('BAD_REQUEST', 'That is not a game');

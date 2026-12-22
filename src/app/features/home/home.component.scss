@@ -8,6 +8,19 @@
 	gap: 3.5rem;
 }
 
+// The intro and the tiles fill the first screen; the guide starts just below it.
+.home-top {
+	display: flex;
+	flex-direction: column;
+	gap: 3.5rem;
+}
+
+@container main-content (min-height: 0) {
+	.home-top {
+		min-height: calc(100cqh - 3.5rem);
+	}
+}
+
 .hero-title {
 	margin: 0;
 	font-size: clamp(1.9rem, 3.4vw, 2.9rem);

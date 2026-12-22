@@ -513,6 +513,11 @@ nav {
 	overflow: auto;
 }
 
+/* Pages can size to the visible area (Home's first screen); phones scroll the whole shell instead */
+.shell:not(.mobile) .content {
+	container: main-content / size;
+}
+
 .nav-context-menu {
 	position: fixed;
 	z-index: 100012;

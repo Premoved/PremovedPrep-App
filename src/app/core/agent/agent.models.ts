@@ -167,6 +167,7 @@ export interface LocalOpenEntry {
 }
 
 // SUPERSEDED: replaced by a newer request on the same channel. TIMEOUT: the shell's time limit.
+// CONFLICT: the entry changed since the version the caller sent.
 export type AgentErrorCode =
 	| 'UNAUTHORIZED'
 	| 'UNKNOWN_METHOD'
@@ -175,7 +176,8 @@ export type AgentErrorCode =
 	| 'FAILED'
 	| 'SUPERSEDED'
 	| 'TIMEOUT'
-	| 'NEWER_VERSION';
+	| 'NEWER_VERSION'
+	| 'CONFLICT';
 
 export class AgentError extends Error {
 	constructor(

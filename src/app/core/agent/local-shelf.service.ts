@@ -167,8 +167,9 @@ export class LocalShelfService {
 		return result;
 	}
 
-	async replaceEntry(id: string, pgn: string): Promise<boolean> {
-		const result = await this.bridge.request<boolean>('folder.entryReplace', { id, pgn });
+	/** With expected, the shell refuses (CONFLICT) when the entry's text is no longer that. */
+	async replaceEntry(id: string, pgn: string, expected?: string): Promise<boolean> {
+		const result = await this.bridge.request<boolean>('folder.entryReplace', { id, pgn, expected });
 		this.changes.local(id);
 		return result;
 	}

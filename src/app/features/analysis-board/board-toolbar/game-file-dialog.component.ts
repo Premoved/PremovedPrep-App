@@ -10,7 +10,7 @@ import {
 	signal,
 	untracked,
 } from '@angular/core';
-import { map, switchMap } from 'rxjs';
+import { firstValueFrom, map, switchMap } from 'rxjs';
 import { LocalFolderCollection, LocalOpenEntry } from '../../../core/agent/agent.models';
 import { isOffline } from '../../../core/browser/offline';
 import { AgentBridgeService } from '../../../core/agent/agent-bridge.service';
@@ -45,6 +45,7 @@ import { CloudStorageService } from '../../../core/services/cloud-storage.servic
 import { DatePickerComponent } from '../../../shared/date-picker/date-picker.component';
 import { CollectionIconComponent } from '../../collections/collection-icon.component';
 import { MoveTreeStore } from '../state/move-tree.store';
+import { EntryVersionStore } from '../state/entry-version.store';
 import { FormValidationDirective } from '../../../shared/form-validation/form-validation.directive';
 
 export type GameFilePanel = 'data' | 'location';
@@ -109,6 +110,7 @@ export class GameFileDialogComponent {
 	private readonly serializer = inject(PgnSerializerService);
 	private readonly tree = inject(MoveTreeStore);
 	private readonly timeControlStore = inject(TimeControlsStore);
+	private readonly version = inject(EntryVersionStore);
 
 	readonly panel = input<GameFilePanel>('data');
 
@@ -610,28 +612,33 @@ export class GameFileDialogComponent {
 			return;
 		}
 
-		const collectionId = destination.id as number;
-		const openItemId = this.openItemId();
-		const written =
-			this.writesBack() && openItemId !== null
-				? this.api.updateItem(openItemId, this.pgn(headers), this.itemType())
-				: this.api.createItem(collectionId, this.itemType(), this.pgn(headers));
+		void this.writeToCloud(destination.id as number, this.pgn(headers));
+	}
 
-		written.subscribe({
-			next: (item) => {
-				this.saving.set(false);
-				this.cloud.refresh();
-				this.saved.emit({ itemId: item.id, collectionId });
-			},
-			error: (err: Error) => {
-				this.saving.set(false);
-				if (this.cloud.reportFull(err)) {
-					this.closed.emit();
-					return;
-				}
-				this.notify.error(err.message);
-			},
-		});
+	private async writeToCloud(collectionId: number, pgn: string): Promise<void> {
+		const openItemId = this.openItemId();
+		try {
+			const item =
+				this.writesBack() && openItemId !== null
+					? await this.version.saveCloud(openItemId, pgn, this.itemType())
+					: await firstValueFrom(this.api.createItem(collectionId, this.itemType(), pgn));
+			if (item === null) {
+				// The user kept the other version: this one is not saved anywhere.
+				this.closed.emit();
+				return;
+			}
+			this.version.base.set(item.updatedAt);
+			this.cloud.refresh();
+			this.saved.emit({ itemId: item.id, collectionId });
+		} catch (err) {
+			if (this.cloud.reportFull(err)) {
+				this.closed.emit();
+				return;
+			}
+			this.notify.error(err instanceof Error ? err.message : String(err));
+		} finally {
+			this.saving.set(false);
+		}
 	}
 
 	private async writeLocally(destination: Destination, pgn: string): Promise<void> {
@@ -640,7 +647,10 @@ export class GameFileDialogComponent {
 
 		try {
 			if (this.writesBack() && open !== null) {
-				await this.shelf.replaceEntry(open.id, pgn);
+				if (!(await this.version.saveLocal(open.id, pgn))) {
+					this.closed.emit();
+					return;
+				}
 				this.saved.emit({
 					itemId: null,
 					collectionId: null,
@@ -651,10 +661,13 @@ export class GameFileDialogComponent {
 			}
 
 			const result = await this.shelf.append(file, pgn, { itemType: this.itemType() });
+			const added = `${file}#${Math.max(0, result.total - 1)}`;
+			const saved = await this.shelf.entry(added).catch(() => null);
+			this.version.base.set(saved?.pgn ?? null);
 			this.saved.emit({
 				itemId: null,
 				collectionId: null,
-				localItemId: `${file}#${Math.max(0, result.total - 1)}`,
+				localItemId: added,
 				localCollectionId: file,
 			});
 		} catch (error) {

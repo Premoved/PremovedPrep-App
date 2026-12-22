@@ -14,6 +14,8 @@ export interface AnalysisDraft {
 	readonly line: readonly string[];
 	readonly isStudy: boolean;
 	readonly itemId: number | null;
+	/** The entry's version under the draft; absent in drafts kept before versions were. */
+	readonly base?: string | null;
 	readonly savedAt: number;
 }
 
